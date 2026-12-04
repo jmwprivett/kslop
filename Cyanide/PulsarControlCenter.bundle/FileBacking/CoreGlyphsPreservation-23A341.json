@@ -2050,7 +2050,7 @@
     }
   },
   "donorCoreUIVersion": 970,
-  "donorSHA256": "3cfcaa71e03b80dc4fd14043d232d17d5d0b215832c80a2e5cef70e802643090",
+  "donorSHA256": "cde3da7acac2ed291cf4d037d43896ac0022b67f538614a0aad2c85fd4643411",
   "exactNativeFileLengthPreserved": true,
   "flashlightContourMethod": "bilinear-subpixel-opacity-plane-trace",
   "flashlightContourSupersampling": 8,
@@ -2128,67 +2128,67 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 1,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 20802,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 1,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 21622,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 1,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 23725,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
@@ -2260,67 +2260,67 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 37623,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 38409,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 40596,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
@@ -2458,133 +2458,133 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 57635,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.72973,
+        "aspectRoundingErrorPixels": 0.297297,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          6,
-          14
+          0,
+          7,
+          18
         ],
         "minimumSilhouetteSimilarity": 0.6,
         "name": "flashlight.on.fill",
         "nativeBlock": 57639,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.625,
+        "normalizedSilhouetteIntersectionOverUnion": 0.790698,
         "pixelCanvas": [
-          6,
-          14
+          8,
+          18
         ],
         "pointSize": 15,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 59213,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.72973,
+        "aspectRoundingErrorPixels": 0.297297,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          6,
-          14
+          0,
+          7,
+          18
         ],
         "minimumSilhouetteSimilarity": 0.6,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 59217,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.625,
+        "normalizedSilhouetteIntersectionOverUnion": 0.790698,
         "pixelCanvas": [
-          6,
-          14
+          8,
+          18
         ],
         "pointSize": 15,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 63578,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.72973,
+        "aspectRoundingErrorPixels": 0.297297,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          6,
-          14
+          0,
+          7,
+          18
         ],
         "minimumSilhouetteSimilarity": 0.6,
         "name": "flashlight.on.circle",
         "nativeBlock": 63590,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.625,
+        "normalizedSilhouetteIntersectionOverUnion": 0.790698,
         "pixelCanvas": [
-          6,
-          14
+          8,
+          18
         ],
         "pointSize": 15,
         "scale": 1
@@ -2656,67 +2656,67 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.081081,
+        "aspectRoundingErrorPixels": 0.108108,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          0,
-          6,
-          15
+          1,
+          8,
+          21
         ],
-        "minimumSilhouetteSimilarity": 0.6,
+        "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.fill",
         "nativeBlock": 88017,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.75,
+        "normalizedSilhouetteIntersectionOverUnion": 0.773585,
         "pixelCanvas": [
-          6,
-          15
+          9,
+          21
         ],
         "pointSize": 17,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.081081,
+        "aspectRoundingErrorPixels": 0.108108,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          0,
-          6,
-          15
+          1,
+          8,
+          21
         ],
-        "minimumSilhouetteSimilarity": 0.6,
+        "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 88799,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.75,
+        "normalizedSilhouetteIntersectionOverUnion": 0.773585,
         "pixelCanvas": [
-          6,
-          15
+          9,
+          21
         ],
         "pointSize": 17,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.081081,
+        "aspectRoundingErrorPixels": 0.108108,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          0,
-          6,
-          15
+          1,
+          8,
+          21
         ],
-        "minimumSilhouetteSimilarity": 0.6,
+        "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.circle",
         "nativeBlock": 90998,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.75,
+        "normalizedSilhouetteIntersectionOverUnion": 0.773585,
         "pixelCanvas": [
-          6,
-          15
+          9,
+          21
         ],
         "pointSize": 17,
         "scale": 1
@@ -2788,67 +2788,67 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.297297,
+        "aspectRoundingErrorPixels": 0.27027,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          7,
-          18
+          10,
+          24
         ],
-        "minimumSilhouetteSimilarity": 0.6,
+        "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.fill",
         "nativeBlock": 104818,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.795181,
+        "normalizedSilhouetteIntersectionOverUnion": 0.816901,
         "pixelCanvas": [
-          8,
-          18
+          10,
+          24
         ],
         "pointSize": 20,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.297297,
+        "aspectRoundingErrorPixels": 0.27027,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          7,
-          18
+          10,
+          24
         ],
-        "minimumSilhouetteSimilarity": 0.6,
+        "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 105608,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.795181,
+        "normalizedSilhouetteIntersectionOverUnion": 0.816901,
         "pixelCanvas": [
-          8,
-          18
+          10,
+          24
         ],
         "pointSize": 20,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.297297,
+        "aspectRoundingErrorPixels": 0.27027,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          7,
-          18
+          10,
+          24
         ],
-        "minimumSilhouetteSimilarity": 0.6,
+        "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.circle",
         "nativeBlock": 107796,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.795181,
+        "normalizedSilhouetteIntersectionOverUnion": 0.816901,
         "pixelCanvas": [
-          8,
-          18
+          10,
+          24
         ],
         "pointSize": 20,
         "scale": 1
@@ -2920,67 +2920,67 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 5,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 121602,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 5,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 122374,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 5,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 124552,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
@@ -3052,67 +3052,67 @@
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 9,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 138414,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 9,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 139211,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 1,
         "glyphWeight": 9,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 141384,
         "nativeLayout": 1017,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 40,
         "scale": 1
@@ -3184,67 +3184,67 @@
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.459459,
+        "aspectRoundingErrorPixels": 0.405405,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          11,
-          27
+          0,
+          15,
+          36
         ],
         "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.fill",
         "nativeBlock": 156993,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.873494,
+        "normalizedSilhouetteIntersectionOverUnion": 0.847176,
         "pixelCanvas": [
-          11,
-          27
+          15,
+          36
         ],
         "pointSize": 15,
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.459459,
+        "aspectRoundingErrorPixels": 0.405405,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          11,
-          27
+          0,
+          15,
+          36
         ],
         "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 157787,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.873494,
+        "normalizedSilhouetteIntersectionOverUnion": 0.847176,
         "pixelCanvas": [
-          11,
-          27
+          15,
+          36
         ],
         "pointSize": 15,
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.459459,
+        "aspectRoundingErrorPixels": 0.405405,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          11,
-          27
+          0,
+          15,
+          36
         ],
         "minimumSilhouetteSimilarity": 0.7,
         "name": "flashlight.on.circle",
         "nativeBlock": 159927,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.873494,
+        "normalizedSilhouetteIntersectionOverUnion": 0.847176,
         "pixelCanvas": [
-          11,
-          27
+          15,
+          36
         ],
         "pointSize": 15,
         "scale": 2
@@ -3316,67 +3316,67 @@
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.162162,
+        "aspectRoundingErrorPixels": 0.783784,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          0,
-          12,
-          30
+          1,
+          17,
+          41
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 173793,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.885167,
+        "normalizedSilhouetteIntersectionOverUnion": 0.87664,
         "pixelCanvas": [
-          12,
-          30
+          17,
+          41
         ],
         "pointSize": 17,
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.162162,
+        "aspectRoundingErrorPixels": 0.783784,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          0,
-          12,
-          30
+          1,
+          17,
+          41
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 174587,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.885167,
+        "normalizedSilhouetteIntersectionOverUnion": 0.87664,
         "pixelCanvas": [
-          12,
-          30
+          17,
+          41
         ],
         "pointSize": 17,
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.162162,
+        "aspectRoundingErrorPixels": 0.783784,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          0,
-          12,
-          30
+          1,
+          17,
+          41
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 176759,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.885167,
+        "normalizedSilhouetteIntersectionOverUnion": 0.87664,
         "pixelCanvas": [
-          12,
-          30
+          17,
+          41
         ],
         "pointSize": 17,
         "scale": 2
@@ -3448,67 +3448,67 @@
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 190597,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 20,
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 191382,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 20,
         "scale": 2
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.540541,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          14,
-          35
+          20,
+          48
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 193563,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.888489,
+        "normalizedSilhouetteIntersectionOverUnion": 0.877395,
         "pixelCanvas": [
-          15,
-          35
+          20,
+          48
         ],
         "pointSize": 20,
         "scale": 2
@@ -3580,67 +3580,67 @@
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.108108,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          16,
-          40
+          0,
+          22,
+          54
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 209992,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.919771,
+        "normalizedSilhouetteIntersectionOverUnion": 0.900775,
         "pixelCanvas": [
-          16,
-          40
+          22,
+          54
         ],
         "pointSize": 15,
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.108108,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          16,
-          40
+          0,
+          22,
+          54
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 210816,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.919771,
+        "normalizedSilhouetteIntersectionOverUnion": 0.900775,
         "pixelCanvas": [
-          16,
-          40
+          22,
+          54
         ],
         "pointSize": 15,
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.189189,
+        "aspectRoundingErrorPixels": 0.108108,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
-          1,
-          16,
-          40
+          0,
+          22,
+          54
         ],
-        "minimumSilhouetteSimilarity": 0.7,
+        "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 212846,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.919771,
+        "normalizedSilhouetteIntersectionOverUnion": 0.900775,
         "pixelCanvas": [
-          16,
-          40
+          22,
+          54
         ],
         "pointSize": 15,
         "scale": 3
@@ -3712,67 +3712,67 @@
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.243243,
+        "aspectRoundingErrorPixels": 0.27027,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          18,
-          45
+          25,
+          61
         ],
         "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.fill",
         "nativeBlock": 226814,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.863341,
+        "normalizedSilhouetteIntersectionOverUnion": 0.916256,
         "pixelCanvas": [
-          18,
-          45
+          25,
+          61
         ],
         "pointSize": 17,
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.243243,
+        "aspectRoundingErrorPixels": 0.27027,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          18,
-          45
+          25,
+          61
         ],
         "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 227604,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.863341,
+        "normalizedSilhouetteIntersectionOverUnion": 0.916256,
         "pixelCanvas": [
-          18,
-          45
+          25,
+          61
         ],
         "pointSize": 17,
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.243243,
+        "aspectRoundingErrorPixels": 0.27027,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           0,
-          18,
-          45
+          25,
+          61
         ],
         "minimumSilhouetteSimilarity": 0.84,
         "name": "flashlight.on.circle",
         "nativeBlock": 229790,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.863341,
+        "normalizedSilhouetteIntersectionOverUnion": 0.916256,
         "pixelCanvas": [
-          18,
-          45
+          25,
+          61
         ],
         "pointSize": 17,
         "scale": 3
@@ -3844,67 +3844,67 @@
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.081081,
+        "aspectRoundingErrorPixels": 0.216216,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           1,
-          21,
-          53
+          29,
+          72
         ],
-        "minimumSilhouetteSimilarity": 0.84,
+        "minimumSilhouetteSimilarity": 0.85,
         "name": "flashlight.on.fill",
         "nativeBlock": 243617,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.948805,
+        "normalizedSilhouetteIntersectionOverUnion": 0.975023,
         "pixelCanvas": [
-          22,
-          53
+          29,
+          72
         ],
         "pointSize": 20,
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.081081,
+        "aspectRoundingErrorPixels": 0.216216,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           1,
-          21,
-          53
+          29,
+          72
         ],
-        "minimumSilhouetteSimilarity": 0.84,
+        "minimumSilhouetteSimilarity": 0.85,
         "name": "flashlight.on.circle.fill",
         "nativeBlock": 244393,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.948805,
+        "normalizedSilhouetteIntersectionOverUnion": 0.975023,
         "pixelCanvas": [
-          22,
-          53
+          29,
+          72
         ],
         "pointSize": 20,
         "scale": 3
       },
       {
-        "aspectRoundingErrorPixels": 0.081081,
+        "aspectRoundingErrorPixels": 0.216216,
         "glyphSize": 2,
         "glyphWeight": 4,
         "inkAlphaBounds": [
           0,
           1,
-          21,
-          53
+          29,
+          72
         ],
-        "minimumSilhouetteSimilarity": 0.84,
+        "minimumSilhouetteSimilarity": 0.85,
         "name": "flashlight.on.circle",
         "nativeBlock": 246586,
         "nativeLayout": 1003,
-        "normalizedSilhouetteIntersectionOverUnion": 0.948805,
+        "normalizedSilhouetteIntersectionOverUnion": 0.975023,
         "pixelCanvas": [
-          22,
-          53
+          29,
+          72
         ],
         "pointSize": 20,
         "scale": 3
@@ -4003,91 +4003,91 @@
       },
       "flashlight.on.circle": {
         "completeAuthoredAlphaInsideSymbolMargins": true,
-        "effectiveScale": 1.25,
+        "effectiveScale": 1.7073170731707317,
         "nativeCaplineAndBaselineGuidesChanged": false,
-        "requestedScale": 1.25,
+        "requestedScale": 1.7073170731707317,
         "sourceAlphaPlanes": [
           122,
           255
         ],
         "templateAlphaBounds": {
           "L": [
-            1632.421875,
-            1477.80125,
-            1667.578125,
-            1564.52
+            1625.9908536585365,
+            1462.080975609756,
+            1674.0091463414633,
+            1580.5260975609756
           ],
           "M": [
-            1632.421875,
-            1047.80125,
-            1667.578125,
-            1134.52
+            1625.9908536585365,
+            1032.080975609756,
+            1674.0091463414633,
+            1150.5260975609756
           ],
           "S": [
-            1632.421875,
-            617.80125,
-            1667.578125,
-            704.52
+            1625.9908536585365,
+            602.080975609756,
+            1674.0091463414633,
+            720.5260975609756
           ]
         }
       },
       "flashlight.on.circle.fill": {
         "completeAuthoredAlphaInsideSymbolMargins": true,
-        "effectiveScale": 1.25,
+        "effectiveScale": 1.7073170731707317,
         "nativeCaplineAndBaselineGuidesChanged": false,
-        "requestedScale": 1.25,
+        "requestedScale": 1.7073170731707317,
         "sourceAlphaPlanes": [
           122,
           255
         ],
         "templateAlphaBounds": {
           "L": [
-            1632.421875,
-            1477.80125,
-            1667.578125,
-            1564.52
+            1625.9908536585365,
+            1462.080975609756,
+            1674.0091463414633,
+            1580.5260975609756
           ],
           "M": [
-            1632.421875,
-            1047.80125,
-            1667.578125,
-            1134.52
+            1625.9908536585365,
+            1032.080975609756,
+            1674.0091463414633,
+            1150.5260975609756
           ],
           "S": [
-            1632.421875,
-            617.80125,
-            1667.578125,
-            704.52
+            1625.9908536585365,
+            602.080975609756,
+            1674.0091463414633,
+            720.5260975609756
           ]
         }
       },
       "flashlight.on.fill": {
         "completeAuthoredAlphaInsideSymbolMargins": true,
-        "effectiveScale": 1.25,
+        "effectiveScale": 1.7073170731707317,
         "nativeCaplineAndBaselineGuidesChanged": false,
-        "requestedScale": 1.25,
+        "requestedScale": 1.7073170731707317,
         "sourceAlphaPlanes": [
           122,
           255
         ],
         "templateAlphaBounds": {
           "L": [
-            1632.421875,
-            1477.80125,
-            1667.578125,
-            1564.52
+            1625.9908536585365,
+            1462.080975609756,
+            1674.0091463414633,
+            1580.5260975609756
           ],
           "M": [
-            1632.421875,
-            1047.80125,
-            1667.578125,
-            1134.52
+            1625.9908536585365,
+            1032.080975609756,
+            1674.0091463414633,
+            1150.5260975609756
           ],
           "S": [
-            1632.421875,
-            617.80125,
-            1667.578125,
-            704.52
+            1625.9908536585365,
+            602.080975609756,
+            1674.0091463414633,
+            720.5260975609756
           ]
         }
       }
@@ -4118,7 +4118,7 @@
   "nativeStorageVersion": 17,
   "nativeSymbolCaplineAndBaselineGuidesChanged": false,
   "payloadLength": 150914088,
-  "payloadSHA256": "63361a20973b08a0a874f911212649b0a3ef92dc033a46968816d04ef270ace6",
+  "payloadSHA256": "bc8a3beebffb34c534dee6c86b4e0b560b6a2e8f04af3aa4103e3fab19526d8d",
   "productBuildVersion": "23A341",
   "schemaVersion": 1,
   "sourceAlphaPlanes": {
@@ -4698,9 +4698,9 @@
     "flashlight.off.circle": 1.25,
     "flashlight.off.circle.fill": 1.25,
     "flashlight.off.fill": 1.25,
-    "flashlight.on.circle": 1.25,
-    "flashlight.on.circle.fill": 1.25,
-    "flashlight.on.fill": 1.25,
+    "flashlight.on.circle": 1.7073170731707317,
+    "flashlight.on.circle.fill": 1.7073170731707317,
+    "flashlight.on.fill": 1.7073170731707317,
     "headphones": 1.0,
     "hearingdevice.ear": 1.0,
     "hifispeaker.2.fill": 1.0,
@@ -5140,7 +5140,7 @@
       "nativeLayout": 1017,
       "originalLength": 1022,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -5192,7 +5192,7 @@
       "nativeLayout": 1017,
       "originalLength": 1184,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -5218,7 +5218,7 @@
       "nativeLayout": 1017,
       "originalLength": 1367,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -5894,7 +5894,7 @@
       "nativeLayout": 1017,
       "originalLength": 1029,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -5946,7 +5946,7 @@
       "nativeLayout": 1017,
       "originalLength": 1192,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -5972,7 +5972,7 @@
       "nativeLayout": 1017,
       "originalLength": 1346,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -7038,7 +7038,7 @@
       "nativeLayout": 1017,
       "originalLength": 1051,
       "payloadLayout": 1017,
-      "payloadLength": 3732
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -7064,7 +7064,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 430
+      "payloadLength": 496
     },
     {
       "attributes": {
@@ -7142,7 +7142,7 @@
       "nativeLayout": 1017,
       "originalLength": 1238,
       "payloadLayout": 1017,
-      "payloadLength": 3732
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -7168,7 +7168,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 430
+      "payloadLength": 496
     },
     {
       "attributes": {
@@ -7194,7 +7194,7 @@
       "nativeLayout": 1017,
       "originalLength": 1355,
       "payloadLayout": 1017,
-      "payloadLength": 3732
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -7220,7 +7220,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 430
+      "payloadLength": 496
     },
     {
       "attributes": {
@@ -8156,7 +8156,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 439
+      "payloadLength": 534
     },
     {
       "attributes": {
@@ -8208,7 +8208,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 439
+      "payloadLength": 534
     },
     {
       "attributes": {
@@ -8234,7 +8234,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 439
+      "payloadLength": 534
     },
     {
       "attributes": {
@@ -8910,7 +8910,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 492
+      "payloadLength": 575
     },
     {
       "attributes": {
@@ -8962,7 +8962,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 492
+      "payloadLength": 575
     },
     {
       "attributes": {
@@ -8988,7 +8988,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 492
+      "payloadLength": 575
     },
     {
       "attributes": {
@@ -9664,7 +9664,7 @@
       "nativeLayout": 1017,
       "originalLength": 1282,
       "payloadLayout": 1017,
-      "payloadLength": 3708
+      "payloadLength": 3827
     },
     {
       "attributes": {
@@ -9716,7 +9716,7 @@
       "nativeLayout": 1017,
       "originalLength": 1498,
       "payloadLayout": 1017,
-      "payloadLength": 3708
+      "payloadLength": 3827
     },
     {
       "attributes": {
@@ -9742,7 +9742,7 @@
       "nativeLayout": 1017,
       "originalLength": 1681,
       "payloadLayout": 1017,
-      "payloadLength": 3708
+      "payloadLength": 3827
     },
     {
       "attributes": {
@@ -10418,7 +10418,7 @@
       "nativeLayout": 1017,
       "originalLength": 1014,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -10470,7 +10470,7 @@
       "nativeLayout": 1017,
       "originalLength": 1188,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -10496,7 +10496,7 @@
       "nativeLayout": 1017,
       "originalLength": 1328,
       "payloadLayout": 1017,
-      "payloadLength": 3704
+      "payloadLength": 3851
     },
     {
       "attributes": {
@@ -11172,7 +11172,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 621
+      "payloadLength": 802
     },
     {
       "attributes": {
@@ -11224,7 +11224,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 621
+      "payloadLength": 802
     },
     {
       "attributes": {
@@ -11250,7 +11250,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 621
+      "payloadLength": 802
     },
     {
       "attributes": {
@@ -11926,7 +11926,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 674
+      "payloadLength": 893
     },
     {
       "attributes": {
@@ -11978,7 +11978,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 674
+      "payloadLength": 893
     },
     {
       "attributes": {
@@ -12004,7 +12004,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 674
+      "payloadLength": 893
     },
     {
       "attributes": {
@@ -12680,7 +12680,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 794
+      "payloadLength": 1048
     },
     {
       "attributes": {
@@ -12732,7 +12732,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 794
+      "payloadLength": 1048
     },
     {
       "attributes": {
@@ -12758,7 +12758,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 794
+      "payloadLength": 1048
     },
     {
       "attributes": {
@@ -13434,7 +13434,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 867
+      "payloadLength": 1167
     },
     {
       "attributes": {
@@ -13486,7 +13486,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 867
+      "payloadLength": 1167
     },
     {
       "attributes": {
@@ -13512,7 +13512,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 867
+      "payloadLength": 1167
     },
     {
       "attributes": {
@@ -14188,7 +14188,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 978
+      "payloadLength": 1306
     },
     {
       "attributes": {
@@ -14240,7 +14240,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 978
+      "payloadLength": 1306
     },
     {
       "attributes": {
@@ -14266,7 +14266,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 978
+      "payloadLength": 1306
     },
     {
       "attributes": {
@@ -14942,7 +14942,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 1145
+      "payloadLength": 1513
     },
     {
       "attributes": {
@@ -14994,7 +14994,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 1145
+      "payloadLength": 1513
     },
     {
       "attributes": {
@@ -15020,7 +15020,7 @@
       "nativeLayout": 1003,
       "originalLength": 338,
       "payloadLayout": 0,
-      "payloadLength": 1145
+      "payloadLength": 1513
     },
     {
       "attributes": {

@@ -49,6 +49,20 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
         self.assertIn("5LL * NSEC_PER_SEC", self.keepalive)
         self.assertIn("ds_keepalive_revive(reason, YES)", self.keepalive)
 
+    def test_keepalive_publishes_actual_state_for_the_ui(self) -> None:
+        header = (ROOT / "Cyanide/DSKeepAlive.h").read_text(encoding="utf-8")
+        self.assertIn("DSKeepAliveStateDidChangeNotification", header)
+        self.assertIn("BOOL ds_keepalive_is_enabled(void);", header)
+        self.assertIn("BOOL ds_keepalive_is_running(void);", header)
+        self.assertIn("BOOL ds_keepalive_is_recovering(void);", header)
+        self.assertIn("ds_keepalive_notify_state_changed();", self.keepalive)
+        self.assertIn("gKeepAliveInterrupted || !gKeepAlivePlayer.isPlaying", self.keepalive)
+        interruption = self.keepalive[
+            self.keepalive.index("AVAudioSessionInterruptionTypeBegan"):
+            self.keepalive.index("AVAudioSessionInterruptionTypeEnded")
+        ]
+        self.assertIn("ds_keepalive_notify_state_changed();", interruption)
+
     def test_background_modes_do_not_claim_unimplemented_bluetooth_peripheral(self) -> None:
         self.assertEqual(self.info.get("UIBackgroundModes"), ["audio"])
 
@@ -64,19 +78,20 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
     def test_audio_and_timer_share_fresh_main_thread_lifetime_decision(self) -> None:
         lifetime = body(self.settings, "void settings_reconcile_snowboard_automatic_repair_lifetime(")
         self.assertLess(lifetime.index("dispatch_block_t reconcile = ^{"),
-                        lifetime.index("BOOL active = settings_snowboard_automatic_repair_is_active();"))
-        self.assertIn("ds_keepalive_apply_enabled(active);", lifetime)
+                        lifetime.index("BOOL automaticRepairActive ="))
+        self.assertIn("settings_snowboard_fixer_upper_is_active()", lifetime)
+        self.assertIn("automaticRepairActive || fixerUpperActive", lifetime)
         self.assertNotIn("substantialHandoff", lifetime)
         self.assertNotIn("queueHandoff", lifetime)
         self.assertNotIn("g_queue_post_respring_foreground_armed", lifetime)
-        inactive = lifetime[lifetime.index("if (!active)"):lifetime.index("if (!g_sbl_automatic_repair_power_observer)")]
+        inactive = lifetime[lifetime.index("if (!automaticRepairActive)"):lifetime.index("} else {")]
         self.assertIn("dispatch_source_cancel(g_sbl_automatic_repair_timer)", inactive)
         self.assertIn("settings_cancel_pending_snowboard_automatic_repair();", inactive)
-        self.assertIn("g_sbl_automatic_hail_mary_confirmed, 0", inactive)
-        self.assertIn("return;", inactive)
+        self.assertNotIn("g_sbl_automatic_hail_mary_confirmed", lifetime)
+        self.assertIn("dispatch_source_cancel(g_sbl_fixer_upper_timer)", lifetime)
         self.assertIn("if (NSThread.isMainThread) reconcile();", lifetime)
         self.assertIn("dispatch_async(dispatch_get_main_queue(), reconcile)", lifetime)
-        # One centralized decision owns audio for Automatic Repair alone.
+        # One centralized decision owns audio for both background features.
         # Unrelated background entry cannot revive it, and a pending respring
         # handoff no longer extends this process's background lifetime.
         self.assertEqual(self.settings.count("ds_keepalive_apply_enabled("), 1)
@@ -87,14 +102,22 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
         self.assertNotIn("settings_apply_snowboard_automatic_repair_enabled(", app)
         toggle = body(self.settings, "void settings_apply_snowboard_automatic_repair_enabled(")
         self.assertIn("settings_reconcile_snowboard_automatic_repair_lifetime();", toggle)
-        self.assertIn("settings_schedule_snowboard_automatic_repair_immediately(", toggle)
+        self.assertNotIn("settings_schedule_snowboard_automatic_repair", toggle)
         self.assertNotIn("ds_keepalive_apply_enabled(enabled)", toggle)
         background = body(self.settings, "void settings_application_did_enter_background(")
         self.assertIn("settings_reconcile_snowboard_automatic_repair_lifetime();", background)
         self.assertIn("settings_apply_snowboard_automatic_repair_enabled(sender.isOn)", self.settings)
+        fixer_toggle = body(
+            self.settings, "void settings_apply_snowboard_fixer_upper_enabled("
+        )
+        self.assertIn("settings_reconcile_snowboard_automatic_repair_lifetime();", fixer_toggle)
+        self.assertIn("settings_schedule_snowboard_fixer_upper_audit(", fixer_toggle)
+        self.assertIn("settings_apply_snowboard_fixer_upper_enabled(sender.isOn)", self.settings)
 
     def test_notifications_and_delayed_work_require_active_snowboard(self) -> None:
         scheduler = body(self.settings, "static void settings_enqueue_snowboard_automatic_repair(")
+        self.assertIn("if (settings_app_state_is_foreground())", scheduler)
+        self.assertIn("settings_cancel_pending_snowboard_automatic_repair();", scheduler)
         self.assertIn("if (!settings_snowboard_automatic_repair_is_active())", scheduler)
         arm = body(self.settings, "static void settings_arm_snowboard_automatic_repair(")
         self.assertEqual(arm.count("settings_snowboard_automatic_repair_is_active()"), 2)
@@ -107,29 +130,60 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
         self.assertIn("DISPATCH_TIME_FOREVER", arm)
         self.assertNotIn("dispatch_after(", scheduler)
 
-    def test_all_trigger_families_use_the_shared_scheduler(self) -> None:
-        self.assertRegex(self.settings,
-                         r'settings_schedule_snowboard_automatic_repair_immediately\(\s+@"Automatic Repair enabled"')
+    def test_only_power_edges_and_powered_cadence_trigger_automatic_repair(self) -> None:
+        self.assertNotIn('@"Automatic Repair enabled"', self.settings)
+        self.assertNotIn('@"Cyanide opened"', self.settings)
+        self.assertNotIn("g_sbl_automatic_repair_open_pending", self.settings)
+        self.assertNotIn("settings_request_snowboard_automatic_repair", self.settings)
         foreground = body(
             self.settings, "void settings_application_will_enter_foreground("
         )
-        self.assertLess(foreground.index("g_sbl_automatic_repair_open_pending = YES;"),
-                        foreground.index("if (!settings_app_state_is_foreground()) return;"))
+        self.assertNotIn("settings_enqueue_snowboard_automatic_repair(", foreground)
         active = body(self.settings, "void settings_application_did_become_active(")
-        self.assertIn("if (g_sbl_automatic_repair_open_pending)", active)
-        self.assertIn("settings_reconcile_snowboard_automatic_repair_lifetime();", active)
-        self.assertIn("settings_enqueue_snowboard_automatic_repair(", active)
-        self.assertIn('@"Cyanide opened", 3.0, 0, YES', active)
-        self.assertEqual(self.settings.count('@"Cyanide opened"'), 1)
+        self.assertNotIn("settings_enqueue_snowboard_automatic_repair(", active)
+        toggle = body(
+            self.settings, "void settings_apply_snowboard_automatic_repair_enabled("
+        )
+        self.assertIn("settings_reconcile_snowboard_automatic_repair_lifetime();", toggle)
+        self.assertNotIn("settings_schedule_snowboard_automatic_repair", toggle)
+        lifetime = body(
+            self.settings, "void settings_reconcile_snowboard_automatic_repair_lifetime("
+        )
+        self.assertIn('@"external power connected"', lifetime)
+        self.assertIn('@"external power disconnected"', lifetime)
+        self.assertIn('@"periodic integrity audit"', lifetime)
+        self.assertIn("30LL * 60LL * NSEC_PER_SEC", lifetime)
+        self.assertIn("30ULL * 60ULL * NSEC_PER_SEC", lifetime)
         for channel in (
             "com.apple.mobile.application_installed", "com.apple.mobile.application_updated",
             "com.apple.LaunchServices.applicationRegistered", "com.apple.LaunchServices.ApplicationsChanged",
             "com.apple.mobile.installation_proxy.installed",
         ):
             self.assertNotIn(f'notify_register_dispatch("{channel}"', self.settings)
-        request = body(self.settings, "void settings_request_snowboard_automatic_repair(")
-        self.assertIn("settings_schedule_snowboard_automatic_repair(", request)
-        self.assertIn('@"completed SnowBoard operation", 5.0', request)
+
+    def test_fixer_upper_has_independent_one_minute_read_only_worker(self) -> None:
+        active = body(self.settings, "static BOOL settings_snowboard_fixer_upper_is_active(")
+        self.assertIn("boolForKey:kSettingsFixerUpper", active)
+        self.assertIn("kSettingsSnowBoardRemixInstallConsumerMappings", active)
+        self.assertIn("CNDTransientAppliedStateSnowBoardRemix", active)
+
+        lifetime = body(self.settings, "void settings_reconcile_snowboard_automatic_repair_lifetime(")
+        self.assertIn("60LL * NSEC_PER_SEC", lifetime)
+        self.assertIn("60ULL * NSEC_PER_SEC", lifetime)
+        self.assertIn("5ULL * NSEC_PER_SEC", lifetime)
+        self.assertIn('@"one-minute timer"', lifetime)
+
+        worker = body(self.settings, "static void settings_schedule_snowboard_fixer_upper_audit(")
+        self.assertGreaterEqual(worker.count("settings_app_state_is_foreground()"), 3)
+        self.assertIn("auditIconFixGuards", worker)
+        self.assertIn('audit[@"needsRepair"]', worker)
+        self.assertIn('audit[@"repairAllowed"]', worker)
+        self.assertIn("[CNDSnowBoardRemix repairIconFixComponents:", worker)
+        self.assertIn('audit[@"revertedComponents"]', worker)
+        self.assertNotIn("[CNDSnowBoardRemix applyIconFixes]", worker)
+        self.assertIn("CNDKRWPrimitiveReadinessReady", worker)
+        self.assertNotIn("settings_update_repair_snowboard_remix", worker)
+        self.assertNotIn("settings_schedule_snowboard_automatic_repair", worker)
 
     def test_periodic_worker_rechecks_external_power(self) -> None:
         automatic = body(self.settings, "static BOOL settings_run_snowboard_automatic_repair(")
@@ -144,20 +198,27 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("clang"),
                          "requires macOS Foundation and clang")
-    def test_production_scene_open_edges_survive_background_application_state(self) -> None:
+    def test_production_scene_edges_do_not_schedule_automatic_repair(self) -> None:
         self.run_production_scheduler_harness(LIFECYCLE_HARNESS)
 
     def run_production_scheduler_harness(self, harness: str) -> None:
         start = self.settings.index("static dispatch_source_t g_sbl_automatic_repair_wakeup;")
-        end = self.settings.index("static volatile int g_sbl_automatic_hail_mary_confirmed", start)
+        end = self.settings.index("static NSString * const kSBLSubstantialRepairRespringMarker", start)
         globals_source = self.settings[start:end]
         power_start = self.settings.index("static dispatch_source_t g_sbl_automatic_repair_timer;")
         power_end = self.settings.index("// Scheduler state belongs", power_start)
         globals_source = self.settings[power_start:power_end] + globals_source
+        globals_source = globals_source.replace(
+            "static volatile int g_sbl_fixer_upper_audit_queued_or_running = 0;\n",
+            "",
+        )
         lifecycle_start = self.settings.index("static volatile int g_app_in_background = 0;")
         lifecycle_end = self.settings.index("static volatile int g_screen_awake", lifecycle_start)
         globals_source += self.settings[lifecycle_start:lifecycle_end]
-        functions = "\n".join(
+        functions = body(
+            self.settings, "static BOOL settings_app_state_is_foreground("
+        ) + "\n}\n"
+        functions += "\n".join(
             body(self.settings, signature) + "\n}\n"
             for signature in (
                 "static void settings_cancel_pending_snowboard_automatic_repair(",
@@ -171,7 +232,6 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
                 "void settings_apply_snowboard_automatic_repair_enabled(",
             )
         )
-        functions += body(self.settings, "static BOOL settings_app_state_is_foreground(") + "\n}\n"
         # Compile the production lifecycle entry paths through the repair
         # scheduling decisions; unrelated live tweak refreshes are outside this
         # harness and start at the explicit boundaries below.
@@ -213,22 +273,25 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
 
     def test_automatic_pass_defers_when_queue_owns_gate_and_rechecks_active_state(self) -> None:
         automatic = body(self.settings, "static BOOL settings_run_snowboard_automatic_repair(")
+        self.assertGreaterEqual(automatic.count("settings_app_state_is_foreground()"), 2)
         self.assertIn("settings_substantial_repair_respring_marker()", automatic)
         self.assertLess(
             automatic.index("settings_substantial_repair_respring_marker()"),
             automatic.index("kexploit_krw_ready()"),
         )
-        busy = automatic[automatic.index("if (!settings_begin_snowboard_mutation(NO))"):automatic.index("__block BOOL hailMaryApplicable")]
+        busy = automatic[automatic.index("if (!settings_begin_snowboard_mutation(NO))"):automatic.index("__block BOOL updateRepairOK")]
         self.assertIn("settings_release_actions_lock();", busy)
         self.assertIn("settings_schedule_snowboard_automatic_repair_internal(", busy)
         self.assertIn("reason, 30.0, attempt + 1", busy)
         protected = automatic[automatic.index("@try {"):automatic.index("} @finally {")]
         self.assertLess(protected.index("if (!settings_snowboard_automatic_repair_is_active()) return NO;"),
-                        protected.index("setTransparencyFixEnabled:YES"))
+                        protected.index("settings_update_repair_snowboard_remix()"))
+        self.assertNotIn("setTransparencyFixEnabled", automatic)
+        self.assertNotIn("CNDHailMaryImpRedirectIsSupported", automatic)
         self.assertIn("return NO;", busy)
         self.assertIn("BOOL attempted = NO;", automatic)
         self.assertIn("return attempted;", automatic)
-        for mutation in ("setTransparencyFixEnabled:YES", "settings_update_repair_snowboard_remix()"):
+        for mutation in ("settings_update_repair_snowboard_remix()",):
             before_mutation = protected[:protected.index(mutation)]
             self.assertIn("attempted = YES;", before_mutation)
         self.assertIn("settings_update_repair_snowboard_remix()", protected)
@@ -320,9 +383,11 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
         ):
             self.assertNotIn(removed, self.settings)
 
-        # A SpringBoard restart drops every cached pointer and does nothing else.
+        # A SpringBoard restart drops cached pointers and requests a delayed,
+        # read-only Fixer Upper audit. It never recovers KRW itself.
         restart = body(self.settings, "static void settings_handle_springboard_restart(")
-        self.assertIn("g_sbl_automatic_hail_mary_confirmed, 0", restart)
+        self.assertIn("settings_schedule_snowboard_fixer_upper_audit(", restart)
+        self.assertNotIn("g_sbl_automatic_hail_mary_confirmed", restart)
         self.assertIn("abandon_remote_call()", restart)
         self.assertNotIn("krw_persistence_recover", restart)
 
@@ -409,8 +474,8 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
                 self.assertLess(finalize.index(commit), finalize.index("settings_reconcile_snowboard_automatic_repair_lifetime();"))
                 self.assertIn("CNDQueuedActionOperationApplyTheme", finalize)
         completed = body(self.queue, "- (void)completeCoordinator")
-        self.assertIn("if (finalized && completedSnowBoardAction)", completed)
-        self.assertIn("settings_request_snowboard_automatic_repair(", completed)
+        self.assertNotIn("settings_request_snowboard_automatic_repair(", completed)
+        self.assertNotIn("settings_request_snowboard_fixer_upper_audit(", completed)
 
 
 SCHEDULER_MOCKS = r'''
@@ -473,8 +538,9 @@ static NSMutableArray<dispatch_block_t> *workerBlocks;
 static dispatch_block_t duringRun;
 static NSUInteger runCount;
 static NSUInteger lastAttempt;
-static volatile int g_sbl_automatic_hail_mary_confirmed;
 static BOOL fakeAudioEnabled;
+static NSString * const kSettingsCylinderRemadeEnabled = @"CylinderRemadeEnabled.v1";
+static volatile int g_springboard_rc_ready;
 static void ds_keepalive_apply_enabled(BOOL enabled) { fakeAudioEnabled = enabled; }
 void settings_reconcile_snowboard_automatic_repair_lifetime(void);
 
@@ -511,6 +577,11 @@ static dispatch_queue_t settings_snowboard_automatic_repair_queue(void)
     return dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
 }
 static BOOL settings_snowboard_automatic_repair_is_active(void) { return fakeActive; }
+static BOOL settings_snowboard_fixer_upper_is_active(void) { return NO; }
+static void settings_schedule_snowboard_fixer_upper_audit(NSString *reason)
+{
+    (void)reason;
+}
 static BOOL settings_run_snowboard_automatic_repair(NSString *reason, NSUInteger attempt)
 {
     assert(reason.length > 0);
@@ -568,6 +639,7 @@ int main(void)
         timers = [NSMutableArray new];
         mainBlocks = [NSMutableArray new];
         workerBlocks = [NSMutableArray new];
+        UIApplication.sharedApplication.applicationState = UIApplicationStateBackground;
         // Preflight deferral never starts a cooldown or stretches its 30s retry.
         fakeNow = 50;
         fakeAttempted = NO;
@@ -696,7 +768,7 @@ int main(void)
         assert(g_sbl_automatic_repair_pending_deadline == 1020);
         assert(liveTimers() == 1 && g_sbl_automatic_repair_wakeup.deadline == 1020);
 
-        // Opening/enabling on battery is immediate, even inside a cooldown.
+        // Enabling on battery establishes lifetime only; it never schedules a pass.
         settings_cancel_pending_snowboard_automatic_repair();
         duringRun = nil;
         fakeNow = 1100;
@@ -705,12 +777,9 @@ int main(void)
         settings_apply_snowboard_automatic_repair_enabled(YES);
         assert(fakeAudioEnabled && UIDevice.currentDevice.batteryMonitoringEnabled);
         assert(g_sbl_automatic_repair_power_observer && !g_sbl_automatic_repair_timer);
-        assert(g_sbl_automatic_repair_wakeup.deadline == 1100);
-        fireDueTimers();
-        finishWorker();
-        assert(!g_sbl_automatic_repair_wakeup);
+        assert(!g_sbl_automatic_repair_wakeup && liveTimers() == 0);
         settings_reconcile_snowboard_automatic_repair_lifetime();
-        assert(liveTimers() == 0); // Completion/lifetime reconciliation never loops.
+        assert(liveTimers() == 0); // Lifetime reconciliation never schedules work.
 
         // Connecting starts one immediate pass plus a 30-minute powered timer.
         fakeNow = 1110;
@@ -791,104 +860,54 @@ LIFECYCLE_HARNESS = SCHEDULER_HARNESS[:SCHEDULER_HARNESS.index("int main(void)")
 int main(void)
 {
     @autoreleasepool {
+        if (NO) { fireDueTimers(); finishWorker(); }
         timers = [NSMutableArray new];
         mainBlocks = [NSMutableArray new];
         workerBlocks = [NSMutableArray new];
         UIApplication *app = UIApplication.sharedApplication;
         UIDevice.currentDevice.batteryState = UIDeviceBatteryStateUnplugged;
 
-        // Cold launch: willEnterForeground can still observe Background.
-        // Launch reconciliation alone must not schedule; activation owns one
-        // three-second repair, bypassing a prior completion's cooldown.
+        // Cold launch and activation establish lifetime but schedule no repair.
         fakeNow = 100;
         g_sbl_automatic_repair_not_before = 1000;
         app.applicationState = UIApplicationStateBackground;
         settings_reconcile_snowboard_automatic_repair_lifetime();
         settings_application_will_enter_foreground();
-        assert(g_sbl_automatic_repair_open_pending && liveTimers() == 0);
+        assert(liveTimers() == 0);
         app.applicationState = UIApplicationStateActive;
         settings_application_did_become_active();
-        assert(!g_sbl_automatic_repair_open_pending);
-        assert(liveTimers() == 1 && g_sbl_automatic_repair_wakeup.deadline == 103);
-        assert(g_sbl_automatic_repair_pending_immediate);
         settings_application_did_become_active();
-        fakeNow = 102;
-        fireDueTimers();
-        assert(workerBlocks.count == 0);
-        fakeNow = 103;
-        fireDueTimers();
-        finishWorker();
-        assert(runCount == 1 && liveTimers() == 0);
+        assert(runCount == 0 && liveTimers() == 0 && workerBlocks.count == 0);
 
-        // An interruption returns Inactive -> Active without a foreground edge.
+        // An interruption returning Inactive -> Active also schedules nothing.
         app.applicationState = UIApplicationStateInactive;
         app.applicationState = UIApplicationStateActive;
         settings_application_did_become_active();
-        assert(runCount == 1 && liveTimers() == 0);
+        assert(runCount == 0 && liveTimers() == 0);
 
-        // A warm reopen has the same ordering and one urgent delayed pass.
+        // A warm reopen has the same no-trigger behavior.
         app.applicationState = UIApplicationStateBackground;
         settings_application_did_enter_background();
         fakeNow = 110;
         settings_application_will_enter_foreground();
-        assert(g_sbl_automatic_repair_open_pending && liveTimers() == 0);
         app.applicationState = UIApplicationStateActive;
         settings_application_did_become_active();
         settings_application_did_become_active();
-        assert(g_sbl_automatic_repair_wakeup.deadline == 113);
-        fakeNow = 113;
-        fireDueTimers();
-        finishWorker();
-        assert(runCount == 2 && liveTimers() == 0);
+        assert(runCount == 0 && liveTimers() == 0 && workerBlocks.count == 0);
 
-        // Cleanup cannot consume an open. Returning to the background abandons
-        // that edge, so a later activation alone cannot resurrect it.
+        // Cleanup and later activation cannot manufacture a repair request.
         app.applicationState = UIApplicationStateBackground;
         settings_application_did_enter_background();
         settings_application_will_enter_foreground();
         app.applicationState = UIApplicationStateActive;
         fakeCleanup = YES;
         settings_application_did_become_active();
-        assert(g_sbl_automatic_repair_open_pending && liveTimers() == 0);
         app.applicationState = UIApplicationStateBackground;
         settings_application_did_enter_background();
-        assert(!g_sbl_automatic_repair_open_pending);
         fakeCleanup = NO;
         app.applicationState = UIApplicationStateActive;
         settings_application_did_become_active();
-        assert(liveTimers() == 0);
-
-        // If UIKit already reports Inactive at willEnterForeground, the work
-        // still belongs to activation. An active pass retains one follow-up.
-        app.applicationState = UIApplicationStateBackground;
-        settings_application_did_enter_background();
-        fakeNow = 120;
-        app.applicationState = UIApplicationStateInactive;
-        settings_application_will_enter_foreground();
-        assert(liveTimers() == 0);
-        app.applicationState = UIApplicationStateActive;
-        settings_application_did_become_active();
-        fakeNow = 123;
-        fireDueTimers();
-        assert(workerBlocks.count == 1);
-        duringRun = ^{
-            app.applicationState = UIApplicationStateBackground;
-            settings_application_did_enter_background();
-            settings_application_will_enter_foreground();
-            fakeNow = 125;
-            app.applicationState = UIApplicationStateActive;
-            settings_application_did_become_active();
-            settings_application_did_become_active();
-            assert(g_sbl_automatic_repair_pending_immediate);
-            assert(!g_sbl_automatic_repair_wakeup && workerBlocks.count == 0);
-        };
-        finishWorker();
-        assert(runCount == 3 && g_sbl_automatic_repair_wakeup.deadline == 128);
-        duringRun = nil;
-        fakeNow = 128;
-        fireDueTimers();
-        finishWorker();
-        assert(runCount == 4 && liveTimers() == 0);
+        assert(runCount == 0 && liveTimers() == 0 && workerBlocks.count == 0);
 
         // Disabled/unapplied SnowBoard still blocks every lifecycle request.
         fakeActive = NO;
@@ -898,7 +917,7 @@ int main(void)
         app.applicationState = UIApplicationStateActive;
         settings_application_did_become_active();
         changePower(UIDeviceBatteryStateUnplugged);
-        assert(!fakeAudioEnabled && liveTimers() == 0 && runCount == 4);
+        assert(!fakeAudioEnabled && liveTimers() == 0 && runCount == 0);
     }
     return 0;
 }

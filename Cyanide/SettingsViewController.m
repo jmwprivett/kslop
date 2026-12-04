@@ -25,6 +25,8 @@
 #import "tweaks/livewp.h"
 #import "tweaks/gravitylite.h"
 #import "tweaks/appswitchergrid.h"
+#import "tweaks/dynamic120.h"
+#import "tweaks/cylinder_remade.h"
 #import "tweaks/hide_home_bar.h"
 #import "tweaks/font_changer.h"
 #import "tweaks/CNDLockscreenQuickActionProbe.h"
@@ -61,6 +63,7 @@
 #import "PatreonAuth.h"
 #import "UpdateChecker.h"
 #import "SBLArchiveExtractor.h"
+#import "SBLThemeUpdater.h"
 #import "NiceBarSettingsSupport.h"
 #import "probes/CyanideLabBridge.h"
 #import "probes/CyanideLabProbe.h"
@@ -184,6 +187,7 @@ NSString * const kSettingsAutoRunKexploit    = @"AutoRunKexploit";
 NSString * const kSettingsRunSandboxEscape   = @"RunSandboxEscape";
 NSString * const kSettingsRunPatchSandboxExt = @"RunPatchSandboxExt";
 NSString * const kSettingsKeepAlive          = @"KeepAlive";
+NSString * const kSettingsFixerUpper         = @"SnowBoardFixerUpper.v1";
 
 NSString * const kSettingsSBCEnabled    = @"SBCEnabled";
 NSString * const kSettingsSBCDockIcons  = @"SBCDockIcons";
@@ -311,6 +315,9 @@ NSString * const kSettingsAxonLiteEnabled = @"AxonLiteEnabled";
 NSString * const kSettingsTypeBannerEnabled = @"TypeBannerEnabled";
 NSString * const kSettingsNotificationIslandEnabled = @"NotificationIslandEnabled";
 NSString * const kSettingsAppSwitcherGridEnabled = @"AppSwitcherGridEnabled";
+NSString * const kSettingsDynamic120Enabled = @"Dynamic120Enabled.v1";
+NSString * const kSettingsCylinderRemadeEnabled = @"CylinderRemadeEnabled.v1";
+NSString * const kSettingsCylinderRemadeEffect = @"CylinderRemadeEffect.v1";
 static NSString * const kSettingsFastLockXLiteEnabled = @"FastLockXLiteEnabled";
 static NSString * const kSettingsFastLockXLiteBlockMusic = @"FastLockXLiteBlockMusic";
 static NSString * const kSettingsFastLockXLiteBlockFlashlight = @"FastLockXLiteBlockFlashlight";
@@ -504,6 +511,8 @@ static volatile int g_typebanner_live_running = 0;
 static volatile int g_typebanner_live_stop_requested = 0;
 static volatile int g_notificationisland_live_running = 0;
 static volatile int g_notificationisland_live_stop_requested = 0;
+static volatile int g_cylinder_live_running = 0;
+static volatile int g_cylinder_live_stop_requested = 0;
 static volatile int g_gravitylite_background_armed = 0;
 static volatile int g_gravitylite_start_worker_running = 0;
 static volatile int g_gravity_motion_stop_requested = 1;
@@ -633,6 +642,7 @@ static void settings_request_rssi_stop(void) { g_rssi_live_stop_requested = 1; }
 static void settings_request_axonlite_stop(void) { g_axonlite_live_stop_requested = 1; }
 static void settings_request_typebanner_stop(void) { g_typebanner_live_stop_requested = 1; }
 static void settings_request_notificationisland_stop(void) { g_notificationisland_live_stop_requested = 1; }
+static void settings_request_cylinder_stop(void) { g_cylinder_live_stop_requested = 1; }
 static void settings_request_themer_stop(void) { g_themer_live_stop_requested = 1; }
 static void settings_request_gravitylite_stop(void)
 {
@@ -649,6 +659,7 @@ static BOOL settings_rssi_running(void) { return g_rssi_live_running != 0; }
 static BOOL settings_axonlite_running(void) { return g_axonlite_live_running != 0; }
 static BOOL settings_typebanner_running(void) { return g_typebanner_live_running != 0; }
 static BOOL settings_notificationisland_running(void) { return g_notificationisland_live_running != 0; }
+static BOOL settings_cylinder_running(void) { return g_cylinder_live_running != 0; }
 static BOOL settings_themer_running(void) { return g_themer_live_running != 0 || g_themer_repair_running != 0; }
 static BOOL settings_livewp_running(void) { return g_livewp_live_running != 0; }
 
@@ -715,6 +726,25 @@ static bool settings_stop_appswitchergrid_registered(BOOL springboardWillDie)
     return appswitchergrid_stop_in_session();
 }
 
+static bool settings_stop_dynamic120_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) {
+        dynamic120_forget_remote_state();
+        return true;
+    }
+    return dynamic120_stop_in_session();
+}
+
+static bool settings_stop_cylinder_registered(BOOL springboardWillDie)
+{
+    settings_request_cylinder_stop();
+    if (springboardWillDie) {
+        cylinderremade_forget_remote_state();
+        return true;
+    }
+    return cylinderremade_stop_in_session();
+}
+
 static bool settings_stop_gravitylite_registered(BOOL springboardWillDie)
 {
     (void)springboardWillDie;
@@ -766,6 +796,8 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsTypeBannerEnabled, "TypeBanner", settings_request_typebanner_stop, settings_stop_typebanner_registered, typebanner_forget_remote_state, settings_typebanner_running, YES, YES },
         { kSettingsNotificationIslandEnabled, "Notification Island", settings_request_notificationisland_stop, settings_stop_notificationisland_registered, notificationisland_forget_remote_state, settings_notificationisland_running, YES, YES },
         { kSettingsAppSwitcherGridEnabled, "App Switcher Grid", NULL, settings_stop_appswitchergrid_registered, appswitchergrid_forget_remote_state, NULL, YES, YES },
+        { kSettingsDynamic120Enabled, "Dynamic 120 Hz", NULL, settings_stop_dynamic120_registered, dynamic120_forget_remote_state, NULL, YES, YES },
+        { kSettingsCylinderRemadeEnabled, "Cylinder Remade", settings_request_cylinder_stop, settings_stop_cylinder_registered, cylinderremade_forget_remote_state, settings_cylinder_running, YES, YES },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
         { kSettingsThemerEnabled, "Themer", settings_request_themer_stop, settings_stop_themer_registered, themer_forget_remote_state, settings_themer_running, YES, NO },
         { kSettingsLiveWPEnabled, "LiveWP", settings_request_livewp_stop, settings_stop_livewp_registered, livewp_forget_remote_state, settings_livewp_running, YES, YES },
@@ -842,10 +874,6 @@ static BOOL settings_cleanup_entry_should_stop(NSUserDefaults *d,
 }
 
 static volatile int g_app_in_background = 0;
-// Scene lifecycle callbacks run on main. A cold launch starts with one open
-// pending; subsequent opens are marked by sceneWillEnterForeground and consumed
-// only once UIKit has actually made the app active.
-static BOOL g_sbl_automatic_repair_open_pending = YES;
 static volatile int g_screen_awake = 1;
 static volatile int g_screen_locked = 0;
 static volatile int g_screen_lock_state_logged = 0;
@@ -865,6 +893,9 @@ static int g_springboard_finished_startup_notify_token = NOTIFY_TOKEN_INVALID;
 static int g_springboard_app_state_notify_token = NOTIFY_TOKEN_INVALID;
 static int g_springboard_frontmost_notify_token = NOTIFY_TOKEN_INVALID;
 static dispatch_source_t g_sbl_automatic_repair_timer;
+static dispatch_source_t g_sbl_fixer_upper_timer;
+static volatile int g_sbl_fixer_upper_audit_queued_or_running = 0;
+static NSString *g_sbl_fixer_upper_last_failure_stage;
 static id g_sbl_automatic_repair_power_observer;
 static UIDeviceBatteryState g_sbl_automatic_repair_last_power_state = UIDeviceBatteryStateUnknown;
 static BOOL g_sbl_automatic_repair_power_monitoring_was_enabled = NO;
@@ -877,7 +908,6 @@ static BOOL g_sbl_automatic_repair_pending_immediate = NO;
 static NSTimeInterval g_sbl_automatic_repair_not_before = 0;
 static BOOL g_sbl_automatic_repair_running = NO;
 static const NSTimeInterval kSBLAutomaticRepairCooldown = 2.0 * 60.0;
-static volatile int g_sbl_automatic_hail_mary_confirmed = 0;
 static NSString * const kSBLSubstantialRepairRespringMarker =
     @"SnowBoardSubstantialRepairRespringMarker.v1";
 static const NSTimeInterval kSBLSubstantialRepairRespringMaximumAge = 180.0;
@@ -888,6 +918,7 @@ static void settings_schedule_snowboard_automatic_repair(
     NSString *reason, NSTimeInterval delay);
 static void settings_schedule_snowboard_automatic_repair_immediately(
     NSString *reason);
+static void settings_schedule_snowboard_fixer_upper_audit(NSString *reason);
 static void settings_enqueue_snowboard_automatic_repair(
     NSString *reason, NSTimeInterval delay, NSUInteger attempt, BOOL immediate);
 static void settings_schedule_substantial_update_repair_respring(
@@ -941,6 +972,13 @@ static const NSUInteger kRSSILiveMaxTicks = 43200;
 static const useconds_t kAxonLiteLiveIntervalUS = 500000;
 static const useconds_t kAxonLiteLiveBackgroundIntervalUS = 1500000;
 static const NSUInteger kAxonLiteLiveMaxTicks = 43200;
+enum {
+    kCylinderLiveFrameRateHz = 120,
+    kCylinderLiveIntervalUS = 1000000U / kCylinderLiveFrameRateHz,
+    kCylinderLiveIntervalRemainder = 1000000U % kCylinderLiveFrameRateHz,
+};
+static const useconds_t kCylinderLiveIdleIntervalUS = 250000;
+static const NSUInteger kCylinderLiveMaxTicks = 5184000;
 static const int kSettingsSpringBoardRCFirstExceptionTimeoutMS = 3000;
 // Do not classify a busy SpringBoard as a dead transport too aggressively.
 // A timed-out synthetic call may still reach its fake return exception; tearing
@@ -1259,6 +1297,15 @@ static void settings_mark_tweak_applied(NSString *key, BOOL applied)
     @synchronized (set) {
         if (applied) [set addObject:key];
         else         [set removeObject:key];
+    }
+    if (applied && [key isEqualToString:kSettingsSBCEnabled]) {
+        // SBCustomizer commits its model mutation and releases its retained
+        // remote objects, so bridge state cannot prove the result afterward.
+        // Bind every verified success to this exact SpringBoard epoch. During
+        // a queue-owned respring transition this early write may be rejected;
+        // the coordinator finalizes the same marker against the replacement.
+        (void)CNDTransientAppliedStateSetActiveForCurrentEpoch(
+            CNDTransientAppliedStateSBCustomizer, YES);
     }
 }
 
@@ -1602,6 +1649,7 @@ static void settings_apply_rssi_once_async(const char *reason);
 static void settings_start_rssi_live_loop(void);
 static void settings_start_typebanner_live_loop(void);
 static void settings_start_notificationisland_live_loop(void);
+static void settings_start_cylinder_live_loop(void);
 static void settings_start_themer_live_loop(void);
 static void settings_schedule_themer_repair_burst(const char *reason);
 static void settings_schedule_themer_quiet_repair_burst(const char *reason);
@@ -1954,6 +2002,39 @@ static void settings_stop_disabled_applied_springboard_tweaks_locked(NSUserDefau
     });
 }
 
+static void settings_disable_sbc_for_springboard_boundary(const char *reason)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    BOOL wasEnabled = [defaults boolForKey:kSettingsSBCEnabled];
+    if (wasEnabled) {
+        [defaults setBool:NO forKey:kSettingsSBCEnabled];
+        [defaults synchronize];
+    }
+    settings_mark_tweak_applied(kSettingsSBCEnabled, NO);
+    if (wasEnabled) {
+        log_user("[ACTIVE_STATE] SBCustomizer disabled for the SpringBoard boundary%s%s.\n",
+                 reason ? ": " : "", reason ?: "");
+        settings_notify_package_queue_changed_async();
+    }
+}
+
+static void settings_disable_dynamic120_for_springboard_boundary(
+    const char *reason)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    BOOL wasEnabled = [defaults boolForKey:kSettingsDynamic120Enabled];
+    if (wasEnabled) {
+        [defaults setBool:NO forKey:kSettingsDynamic120Enabled];
+        [defaults synchronize];
+    }
+    settings_mark_tweak_applied(kSettingsDynamic120Enabled, NO);
+    if (wasEnabled) {
+        log_user("[ACTIVE_STATE] Dynamic 120 disabled for the SpringBoard boundary%s%s.\n",
+                 reason ? ": " : "", reason ?: "");
+        settings_notify_package_queue_changed_async();
+    }
+}
+
 static void settings_handle_springboard_restart(void)
 {
     // SpringBoard just (re)started. Every pointer we cached from the previous
@@ -1963,7 +2044,10 @@ static void settings_handle_springboard_restart(void)
     // BLRAA and PAC-faults us. Drop everything before the next loop tick.
     // Clear SBC's in-memory fast path synchronously so no UI refresh between
     // this notification and the background disk cleanup can report it active.
-    settings_mark_tweak_applied(kSettingsSBCEnabled, NO);
+    settings_disable_sbc_for_springboard_boundary(
+        "SpringBoard restart observed");
+    settings_disable_dynamic120_for_springboard_boundary(
+        "SpringBoard restart observed");
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         (void)CNDTransientAppliedStateInvalidateProcessLocalStatesForSpringBoardRestart();
         BOOL hadSession = NO;
@@ -1982,17 +2066,20 @@ static void settings_handle_springboard_restart(void)
         }
         printf("[SETTINGS] SpringBoard restart observed; dropped RemoteCall state (hadSession=%d)\n",
                (int)hadSession);
-        /* Every respring removes the process-local transparency redirect.
-         * Automatic Repair must prove it again after the replacement
-         * SpringBoard is ready, even when the prior pass had confirmed it. */
-        __sync_lock_test_and_set(&g_sbl_automatic_hail_mary_confirmed, 0);
         if (hadSession) {
             log_user("[APP] SpringBoard restarted; tweak sessions cleared. Hit Run to rebuild.\n");
         }
         settings_notify_remote_call_state_changed();
-        /* Cyanide never asks SpringBoard to bring itself back to the
-         * foreground. A replacement SpringBoard is only re-engaged when the
-         * user next opens the app and starts an action deliberately. */
+        /* Fixer Upper owns shared-cache state independently from Update
+         * Repair. Give the replacement SpringBoard a short settle window,
+         * then run the same read-only representative audit as the timer. */
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                     5LL * NSEC_PER_SEC),
+                       dispatch_get_main_queue(), ^{
+            settings_reconcile_snowboard_automatic_repair_lifetime();
+            settings_schedule_snowboard_fixer_upper_audit(
+                @"SpringBoard restarted");
+        });
     });
 }
 
@@ -2073,6 +2160,7 @@ static void settings_install_screen_awake_observers(void)
             (void)notify_get_state(token, &state);
             printf("[SETTINGS] springboard application state notify state=%llu\n",
                    (unsigned long long)state);
+            cylinderremade_request_icon_alpha_restore();
             settings_schedule_themer_repair_burst("springboard app state changed");
         });
         if (status != NOTIFY_STATUS_OK) {
@@ -2086,6 +2174,7 @@ static void settings_install_screen_awake_observers(void)
             (void)notify_get_state(token, &state);
             printf("[SETTINGS] springboard frontmost app notify state=%llu\n",
                    (unsigned long long)state);
+            cylinderremade_request_icon_alpha_restore();
             settings_schedule_themer_repair_burst("springboard frontmost changed");
         });
         if (status != NOTIFY_STATUS_OK) {
@@ -4565,6 +4654,9 @@ static void settings_run_special_icon_presentation_action_with_hook(
         case CNDSpecialIconPresentationRouteAppLibraryMiniatures:
             routeName = @"App Library Miniatures";
             break;
+        case CNDSpecialIconPresentationRouteCCVolumeSpeaker:
+            routeName = @"CC Volume Speaker";
+            break;
     }
     routeName = routeName ?: @"Unknown";
     NSString *permissionScopeName = @"clock-calendar-exact-entries";
@@ -4577,6 +4669,11 @@ static void settings_run_special_icon_presentation_action_with_hook(
         permissionScopeName = @"app-library-miniature-exact-entry";
         permissionActionName =
             @"App Library Miniature Exact-Entry Probe";
+    } else if (route ==
+               CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
+        permissionScopeName = @"cc-volume-speaker-exact-entry";
+        permissionActionName =
+            @"CC Volume Speaker Exact-Entry Probe";
     }
     NSString *actionName = permission
         ? permissionActionName
@@ -4597,7 +4694,7 @@ static void settings_run_special_icon_presentation_action_with_hook(
         }
 
         log_session_begin();
-        log_user("[SPECIAL_PRESENTATION] route=%s operation=%s policy=shared-tweak-lifecycle. Acquiring or reusing validated KRW; the probe uses SpringBoard-only page translation and performs no RemoteCall, Spotlight presentation, icon migration, or consumer restart.\n",
+        log_user("[SPECIAL_PRESENTATION] route=%s operation=%s policy=shared-tweak-lifecycle. Acquiring or reusing validated KRW; the exact-entry step uses SpringBoard-only page translation and performs no RemoteCall, Spotlight presentation, icon migration, or consumer restart. A confirmed App Library Apply/Restore then uses one exact PID-bound RemoteCall to propagate the verified policy through SpringBoard's stock library-controller configuration path.\n",
             permission
                 ? permissionScopeName.UTF8String
                 : routeName.UTF8String,
@@ -4616,8 +4713,69 @@ static void settings_run_special_icon_presentation_action_with_hook(
             ^(NSDictionary<NSString *, id> *report) {
             dispatch_async(dispatch_get_global_queue(
                 QOS_CLASS_USER_INITIATED, 0), ^{
-                NSString *result = settings_lsreg_text(report[@"result"]);
-                BOOL confirmed = [report[@"confirmed"] boolValue];
+                NSMutableDictionary<NSString *, id> *completedReport =
+                    [report mutableCopy] ?: [NSMutableDictionary dictionary];
+                BOOL dispatchConfirmed = [report[@"confirmed"] boolValue];
+                BOOL confirmed = dispatchConfirmed;
+                BOOL shouldSyncLiveLibraryPolicy = !permission &&
+                    route ==
+                        CNDSpecialIconPresentationRouteAppLibraryMiniatures &&
+                    (operation == CNDSpecialIconPresentationOperationApply ||
+                     operation == CNDSpecialIconPresentationOperationRestore) &&
+                    dispatchConfirmed;
+                if (shouldSyncLiveLibraryPolicy) {
+                    pid_t springBoardPID = settings_current_springboard_pid();
+                    NSDictionary<NSString *, id> *sync = springBoardPID > 1
+                        ? CNDIconServicesConsumerHookSyncAppLibraryFlatPolicyForPID(
+                            springBoardPID)
+                        : @{
+                            @"ok": @NO,
+                            @"stage": @"process-identity",
+                            @"message": @"The exact live SpringBoard PID could not be resolved after dispatch verification.",
+                            @"desiredFlatPolicy": @NO,
+                        };
+                    BOOL expectedFlatPolicy =
+                        operation == CNDSpecialIconPresentationOperationApply;
+                    BOOL desiredStateVerified =
+                        [sync[@"desiredFlatPolicy"] boolValue] ==
+                            expectedFlatPolicy;
+                    BOOL syncOK = [sync[@"ok"] boolValue] &&
+                        desiredStateVerified;
+                    completedReport[@"livePolicySync"] = sync;
+                    completedReport[@"livePolicySyncAttempted"] = @YES;
+                    completedReport[@"livePolicySyncVerified"] = @(syncOK);
+                    completedReport[@"consumerRestartRequired"] = @(!syncOK);
+                    completedReport[@"appearanceEvidenceClass"] =
+                        @"manual-inspection-required";
+                    completedReport[@"message"] = syncOK
+                        ? [NSString stringWithFormat:
+                            @"The App Library dispatch state verified and SpringBoard's stock live policy was %@ without a restart. Inspect the existing 2×2 category miniatures manually.",
+                            expectedFlatPolicy ? @"enabled" : @"restored"]
+                        : [NSString stringWithFormat:
+                            @"The App Library dispatch state verified, but the live policy sync failed (%@). A normal SpringBoard restart is still required before judging appearance.",
+                            settings_lsreg_text(sync[@"message"])];
+                    confirmed = dispatchConfirmed && syncOK;
+                    log_user("[SPECIAL_PRESENTATION] app-library-live-policy pid=%d stage=%s expected=%s manager=%s controllers=%lu configured=%lu changed=%lu verified=%lu identity=%s closed=%s result=%s\n",
+                        springBoardPID,
+                        [settings_lsreg_text(sync[@"stage"]) UTF8String],
+                        expectedFlatPolicy ? "flat" : "original",
+                        [sync[@"desiredFlatPolicy"] boolValue]
+                            ? "flat" : "original",
+                        (unsigned long)[sync[@"libraryControllerCount"]
+                            unsignedIntegerValue],
+                        (unsigned long)[sync[@"configurationCallCount"]
+                            unsignedIntegerValue],
+                        (unsigned long)[sync[@"changedControllerCount"]
+                            unsignedIntegerValue],
+                        (unsigned long)[sync[@"verifiedControllerCount"]
+                            unsignedIntegerValue],
+                        [sync[@"finalIdentityStable"] boolValue]
+                            ? "stable" : "changed",
+                        [sync[@"closed"] boolValue] ? "yes" : "no",
+                        syncOK ? "verified" : "failed");
+                }
+                NSString *result =
+                    settings_lsreg_text(completedReport[@"result"]);
                 log_user("[SPECIAL_PRESENTATION] route=%s operation=%s result=%s confirmed=%s mutation-confirmed=%s writes=%lu rollback-writes=%lu stable=%s restart-required=%s\n",
                     permission
                         ? permissionScopeName.UTF8String
@@ -4625,22 +4783,24 @@ static void settings_run_special_icon_presentation_action_with_hook(
                     operationName.UTF8String,
                     result.UTF8String ?: "unknown-result",
                     confirmed ? "yes" : "no",
-                    [report[@"mutationConfirmed"] boolValue]
+                    [completedReport[@"mutationConfirmed"] boolValue]
                         ? "yes" : "no",
-                    (unsigned long)[report[
+                    (unsigned long)[completedReport[
                         @"kernelWritePrimitiveInvocationCount"]
                         unsignedIntegerValue],
-                    (unsigned long)[report[
+                    (unsigned long)[completedReport[
                         @"rollbackWritePrimitiveInvocationCount"]
                         unsignedIntegerValue],
-                    [report[@"postWriteTranslation"][@"stable"] boolValue]
+                    [completedReport[@"postWriteTranslation"][@"stable"] boolValue]
                         ? "yes" : "no",
-                    [report[@"consumerRestartRequired"] boolValue]
+                    [completedReport[@"consumerRestartRequired"] boolValue]
                         ? "yes" : "no");
                 log_user("[SPECIAL_PRESENTATION] %s\n",
-                    [settings_lsreg_text(report[@"message"]) UTF8String]);
+                    [settings_lsreg_text(completedReport[@"message"])
+                        UTF8String]);
                 log_user("[SPECIAL_PRESENTATION] JSON: %s\n",
-                    [report[@"reportPath"] UTF8String] ?: "unavailable");
+                    [completedReport[@"reportPath"] UTF8String] ?:
+                        "unavailable");
                 log_session_end();
                 settings_release_actions_lock();
                 settings_post_actions_complete_async(
@@ -4650,7 +4810,7 @@ static void settings_run_special_icon_presentation_action_with_hook(
                         result.length ? result : @"unknown-result"]);
                 if (hook) {
                     dispatch_async(dispatch_get_main_queue(), ^{
-                        hook(report);
+                        hook(completedReport);
                     });
                 }
             });
@@ -4662,6 +4822,10 @@ static void settings_run_special_icon_presentation_action_with_hook(
             } else if (route ==
                        CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
                 CNDAppLibraryMiniaturePresentationDispatchPermissionRun(
+                    completion);
+            } else if (route ==
+                       CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
+                CNDCCVolumeSpeakerPresentationDispatchPermissionRun(
                     completion);
             } else {
                 CNDSpecialIconPresentationDispatchPermissionRun(completion);
@@ -4817,6 +4981,44 @@ settings_run_app_library_miniature_static_presentation_verify_original_action(
 {
     settings_run_special_icon_presentation_action(
         NO, CNDSpecialIconPresentationRouteAppLibraryMiniatures,
+        CNDSpecialIconPresentationOperationVerifyOriginal);
+}
+
+void settings_run_cc_volume_speaker_presentation_probe_action(void)
+{
+    settings_run_special_icon_presentation_action(
+        YES, CNDSpecialIconPresentationRouteCCVolumeSpeaker,
+        CNDSpecialIconPresentationOperationApply);
+}
+
+void settings_run_cc_volume_speaker_static_presentation_apply_action(void)
+{
+    settings_run_special_icon_presentation_action(
+        NO, CNDSpecialIconPresentationRouteCCVolumeSpeaker,
+        CNDSpecialIconPresentationOperationApply);
+}
+
+void settings_run_cc_volume_speaker_static_presentation_restore_action(void)
+{
+    settings_run_special_icon_presentation_action(
+        NO, CNDSpecialIconPresentationRouteCCVolumeSpeaker,
+        CNDSpecialIconPresentationOperationRestore);
+}
+
+void
+settings_run_cc_volume_speaker_static_presentation_verify_redirected_action(
+    void)
+{
+    settings_run_special_icon_presentation_action(
+        NO, CNDSpecialIconPresentationRouteCCVolumeSpeaker,
+        CNDSpecialIconPresentationOperationVerifyRedirected);
+}
+
+void settings_run_cc_volume_speaker_static_presentation_verify_original_action(
+    void)
+{
+    settings_run_special_icon_presentation_action(
+        NO, CNDSpecialIconPresentationRouteCCVolumeSpeaker,
         CNDSpecialIconPresentationOperationVerifyOriginal);
 }
 
@@ -5696,6 +5898,38 @@ void settings_reconcile_persisted_applied_state_on_launch(void)
     if (changed) settings_notify_package_queue_changed_async();
 }
 
+void settings_reconcile_sbc_one_shot_state_on_launch(void)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (![defaults boolForKey:kSettingsSBCEnabled] ||
+        CNDTransientAppliedStateIsActive(
+            CNDTransientAppliedStateSBCustomizer)) {
+        return;
+    }
+
+    // This is a disk/PID-liveness reconciliation only. A cold launch must not
+    // recover or acquire KRW merely to learn that the SpringBoard process
+    // which owned SBCustomizer's one-shot mutation no longer exists.
+    [defaults setBool:NO forKey:kSettingsSBCEnabled];
+    [defaults synchronize];
+    settings_mark_tweak_applied(kSettingsSBCEnabled, NO);
+    log_user("[ACTIVE_STATE] SBCustomizer's recorded SpringBoard epoch ended; disabled its one-shot enable switch.\n");
+}
+
+void settings_reconcile_dynamic120_one_shot_state_on_launch(void)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (![defaults boolForKey:kSettingsDynamic120Enabled]) return;
+
+    // Dynamic 120's retained assertion addresses are process-local. After a
+    // cold launch there is no verified assertion to resume, and this stale
+    // preference must not be interpreted as a new queue request.
+    [defaults setBool:NO forKey:kSettingsDynamic120Enabled];
+    [defaults synchronize];
+    settings_mark_tweak_applied(kSettingsDynamic120Enabled, NO);
+    log_user("[ACTIVE_STATE] Dynamic 120 had no live session after launch; disabled its one-shot enable switch.\n");
+}
+
 static void settings_reset_springboard_remote_call_health_locked(void)
 {
     uint64_t nowUS = settings_now_us();
@@ -6159,6 +6393,15 @@ static BOOL settings_prepare_for_respring_sync(void)
             return NO;
         }
     }
+
+    // SBCustomizer is a one-shot mutation. Do not carry its enable switch
+    // across the boundary and make the user deactivate an already-dead
+    // runtime change manually. A queued post-respring SBC action will set the
+    // switch back to YES immediately before it actually reapplies.
+    settings_disable_sbc_for_springboard_boundary("respring prepared");
+    settings_disable_dynamic120_for_springboard_boundary(
+        "respring prepared");
+    (void)CNDTransientAppliedStateInvalidateProcessLocalStatesForSpringBoardRestart();
 
     log_user("[RESPRING] Cleanup complete. Opening respring flow.\n");
     usleep(300000);
@@ -7019,6 +7262,11 @@ static void settings_schedule_substantial_update_repair_respring(
 {
     if (![result[@"ok"] boolValue] ||
         ![result[@"respringRecommended"] boolValue]) return;
+    if ([result[@"automaticRespringAllowed"] isEqual:@NO]) {
+        log_user("[SBR_AUTO] %s completed with presentation pending; automatic respring is disabled for this operation.\n",
+                 source.UTF8String ?: "SnowBoard Remix");
+        return;
+    }
     NSDictionary<NSString *, id> *resultCopy = [result copy];
     NSString *sourceCopy = [source copy] ?: @"update-repair";
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -7210,6 +7458,51 @@ static bool settings_apply_gravitylite_from_defaults_locked(NSUserDefaults *d)
     GravityLiteConfig config = settings_gravitylite_config_from_defaults(d);
     return settings_apply_springboard_guarded("Gravity Lite", 1500, ^bool{
         return gravitylite_apply_in_session(config);
+    });
+}
+
+static CNDCylinderEffect settings_cylinder_effect_from_defaults(NSUserDefaults *d)
+{
+    NSString *identifier = [d stringForKey:kSettingsCylinderRemadeEffect];
+    return cnd_cylinder_effect_from_identifier(identifier.UTF8String);
+}
+
+static NSString *settings_cylinder_effect_display_name(NSUserDefaults *d)
+{
+    CNDCylinderEffect effect = settings_cylinder_effect_from_defaults(d);
+    return [NSString stringWithUTF8String:cnd_cylinder_effect_display_name(effect)];
+}
+
+static CNDCylinderRemadeConfig settings_cylinder_config_from_defaults(NSUserDefaults *d)
+{
+    CNDCylinderEffect effect = settings_cylinder_effect_from_defaults(d);
+    uint32_t keyframes = 33;
+    switch (effect) {
+        case CNDCylinderEffectDoubleHelix:
+        case CNDCylinderEffectHyperspace:
+        case CNDCylinderEffectPsychospiral:
+        case CNDCylinderEffectSpin:
+        case CNDCylinderEffectSuck:
+        case CNDCylinderEffectVortex:
+        case CNDCylinderEffectWheel:
+            keyframes = 65;
+            break;
+        default:
+            break;
+    }
+    return (CNDCylinderRemadeConfig){
+        .effect = effect,
+        .keyframeCount = keyframes,
+    };
+}
+
+static bool settings_apply_cylinder_from_defaults_locked(NSUserDefaults *d,
+                                                          const char *label)
+{
+    if (![d boolForKey:kSettingsCylinderRemadeEnabled]) return false;
+    CNDCylinderRemadeConfig config = settings_cylinder_config_from_defaults(d);
+    return settings_apply_springboard_guarded(label ?: "Cylinder Remade", 1500, ^bool{
+        return cylinderremade_apply_in_session(config);
     });
 }
 
@@ -15836,6 +16129,118 @@ static void settings_start_notificationisland_live_loop(void)
     });
 }
 
+static BOOL settings_cylinder_can_tick(void)
+{
+    (void)settings_refresh_screen_awake_state(NULL);
+    (void)settings_refresh_screen_lock_state(NULL);
+    return g_app_in_background != 0 &&
+           settings_screen_awake_cached() &&
+           !settings_screen_locked_cached();
+}
+
+static uint64_t settings_cylinder_advance_deadline(uint64_t deadlineUS,
+                                                   uint32_t *remainder)
+{
+    deadlineUS += kCylinderLiveIntervalUS;
+    if (!remainder) return deadlineUS;
+    *remainder += kCylinderLiveIntervalRemainder;
+    if (*remainder >= kCylinderLiveFrameRateHz) {
+        deadlineUS++;
+        *remainder -= kCylinderLiveFrameRateHz;
+    }
+    return deadlineUS;
+}
+
+static void settings_start_cylinder_live_loop(void)
+{
+    if (!settings_device_supported() || settings_cleanup_in_progress()) return;
+
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:kSettingsCylinderRemadeEnabled] ||
+        !g_springboard_rc_ready || !cylinderremade_is_active()) return;
+
+    if (__sync_lock_test_and_set(&g_cylinder_live_running, 1)) return;
+    if (settings_cleanup_in_progress()) {
+        __sync_lock_release(&g_cylinder_live_running);
+        return;
+    }
+
+    g_cylinder_live_stop_requested = 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+        NSUInteger tick = 0;
+        NSUInteger failures = 0;
+        uint64_t nextTickUS = settings_now_us();
+        uint32_t deadlineRemainder = 0;
+
+        printf("[SETTINGS] Cylinder Remade live loop started rate=%uHz "
+               "interval=%uus max=%lu\n",
+               kCylinderLiveFrameRateHz, kCylinderLiveIntervalUS,
+               (unsigned long)kCylinderLiveMaxTicks);
+        @try {
+            while ([d boolForKey:kSettingsCylinderRemadeEnabled] &&
+                   !settings_cleanup_in_progress() &&
+                   !g_cylinder_live_stop_requested &&
+                   tick < kCylinderLiveMaxTicks) {
+                if (!g_kexploit_done || g_settings_actions_running ||
+                    !settings_cylinder_can_tick()) {
+                    settings_live_loop_sleep_interruptible(0,
+                                                           kCylinderLiveIdleIntervalUS,
+                                                           &g_cylinder_live_stop_requested);
+                    nextTickUS = settings_now_us();
+                    continue;
+                }
+
+                bool ok = false;
+                CNDCylinderRemadeTickReport report = {0};
+                @synchronized (settings_rc_lock()) {
+                    if (g_cylinder_live_stop_requested) break;
+                    if (!g_springboard_rc_ready || !cylinderremade_is_active()) {
+                        ok = false;
+                    } else {
+                        ok = cylinderremade_tick_in_session(&report);
+                        settings_note_springboard_remote_call_result_locked(
+                            "Cylinder Remade live", ok);
+                    }
+                }
+
+                if (tick == 0) {
+                    printf("[SETTINGS] Cylinder Remade first tick ok=%d groups=%u pages=%u layers=%u moving=%d\n",
+                           ok, report.scrollGroups, report.pages,
+                           report.animatedLayers, report.moving);
+                }
+                if (ok) {
+                    failures = 0;
+                } else {
+                    failures++;
+                    printf("[SETTINGS] Cylinder Remade tick failed tick=%lu failures=%lu\n",
+                           (unsigned long)tick, (unsigned long)failures);
+                    if (failures >= settings_live_failure_limit(3)) break;
+                }
+
+                tick++;
+                nextTickUS = settings_cylinder_advance_deadline(
+                    nextTickUS, &deadlineRemainder);
+                uint64_t nowUS = settings_now_us();
+                if (nowUS < nextTickUS) {
+                    settings_live_loop_sleep_interruptible(
+                        nextTickUS,
+                        (useconds_t)(nextTickUS - nowUS),
+                        &g_cylinder_live_stop_requested);
+                } else {
+                    nextTickUS = nowUS;
+                }
+            }
+        } @finally {
+            printf("[SETTINGS] Cylinder Remade live loop exited ticks=%lu enabled=%d failures=%lu stop=%d\n",
+                   (unsigned long)tick,
+                   [d boolForKey:kSettingsCylinderRemadeEnabled],
+                   (unsigned long)failures,
+                   g_cylinder_live_stop_requested);
+            __sync_lock_release(&g_cylinder_live_running);
+        }
+    });
+}
+
 static void settings_start_themer_live_loop(void)
 {
     static volatile int loggedAlready = 0;
@@ -15922,6 +16327,7 @@ static BOOL settings_background_live_loops_needed(NSUserDefaults *d)
         ([d boolForKey:kSettingsStatBarEnabled]     && g_springboard_rc_ready) ||
         ([d boolForKey:kSettingsNSBarEnabled]       && g_springboard_rc_ready) ||
         ([d boolForKey:kSettingsNiceBarLiteEnabled] && g_springboard_rc_ready) ||
+        ([d boolForKey:kSettingsCylinderRemadeEnabled] && g_springboard_rc_ready) ||
         ([d boolForKey:kSettingsGravityLiteEnabled] && g_springboard_rc_ready) ||
         themerLiveNeeded ||
         ([d boolForKey:kSettingsLiveWPEnabled]      && g_springboard_rc_ready) ||
@@ -15932,7 +16338,6 @@ static BOOL settings_background_live_loops_needed(NSUserDefaults *d)
 
 void settings_application_did_enter_background(void)
 {
-    g_sbl_automatic_repair_open_pending = NO;
     if (__sync_lock_test_and_set(&g_app_in_background, 1)) return;
     if (settings_cleanup_in_progress()) return;
 
@@ -15950,6 +16355,9 @@ void settings_application_did_enter_background(void)
         [d boolForKey:kSettingsNotificationIslandEnabled] &&
         g_springboard_rc_ready) {
         settings_start_notificationisland_live_loop();
+    }
+    if ([d boolForKey:kSettingsCylinderRemadeEnabled] && g_springboard_rc_ready) {
+        settings_start_cylinder_live_loop();
     }
     if ([d boolForKey:kSettingsGravityLiteEnabled] && g_springboard_rc_ready) {
         if (g_gravitylite_background_armed != 0) {
@@ -15978,9 +16386,6 @@ void settings_application_did_enter_background(void)
 
 void settings_application_will_enter_foreground(void)
 {
-    // UIApplication may still report Background during this scene callback.
-    // Retain the edge for didBecomeActive instead of dropping the open repair.
-    g_sbl_automatic_repair_open_pending = YES;
     if (!settings_app_state_is_foreground()) return;
     g_app_in_background = 0;
     settings_end_statbar_background_task_async("foreground");
@@ -16008,14 +16413,6 @@ void settings_application_did_become_active(void)
     if (!settings_app_state_is_foreground()) return;
     g_app_in_background = 0;
     if (settings_cleanup_in_progress()) return;
-    if (g_sbl_automatic_repair_open_pending) {
-        g_sbl_automatic_repair_open_pending = NO;
-        settings_reconcile_snowboard_automatic_repair_lifetime();
-        // Let scene activation settle, while keeping open repairs exempt from
-        // the ordinary notification debounce and completion cooldown.
-        settings_enqueue_snowboard_automatic_repair(
-            @"Cyanide opened", 3.0, 0, YES);
-    }
     settings_apply_statbar_once_async("became active");
     settings_apply_nsbar_once_async("became active");
     settings_apply_nicebarlite_once_async("became active");
@@ -16111,6 +16508,17 @@ static BOOL settings_key_is_notificationisland(NSString *key)
 static BOOL settings_key_is_appswitchergrid(NSString *key)
 {
     return [key isEqualToString:kSettingsAppSwitcherGridEnabled];
+}
+
+static BOOL settings_key_is_dynamic120(NSString *key)
+{
+    return [key isEqualToString:kSettingsDynamic120Enabled];
+}
+
+static BOOL settings_key_is_cylinder(NSString *key)
+{
+    return [key isEqualToString:kSettingsCylinderRemadeEnabled] ||
+           [key isEqualToString:kSettingsCylinderRemadeEffect];
 }
 
 static BOOL settings_key_is_gravitylite(NSString *key)
@@ -16749,6 +17157,91 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if (settings_key_is_dynamic120(key)) {
+        if ([d boolForKey:kSettingsDynamic120Enabled] &&
+            g_springboard_rc_ready) {
+            dispatch_async(dispatch_get_global_queue(0, 0), ^{
+                @synchronized (settings_rc_lock()) {
+                    if (settings_cleanup_in_progress() ||
+                        ![d boolForKey:kSettingsDynamic120Enabled] ||
+                        !g_springboard_rc_ready) return;
+                    bool ok = dynamic120_apply_in_session();
+                    settings_mark_tweak_applied(
+                        kSettingsDynamic120Enabled,
+                        ok && [d boolForKey:kSettingsDynamic120Enabled]);
+                    printf("[SETTINGS] live Dynamic 120 Hz apply result=%d scope=%s\n",
+                           ok, dynamic120_scope_name(dynamic120_scope()));
+                }
+                settings_notify_package_queue_changed_async();
+            });
+        } else if (![d boolForKey:kSettingsDynamic120Enabled]) {
+            settings_mark_tweak_applied(kSettingsDynamic120Enabled, NO);
+            settings_notify_package_queue_changed_async();
+            if (g_springboard_rc_ready) {
+                dispatch_async(dispatch_get_global_queue(0, 0), ^{
+                    @synchronized (settings_rc_lock()) {
+                        if (g_springboard_rc_ready) {
+                            (void)dynamic120_stop_in_session();
+                        }
+                    }
+                });
+            } else {
+                dynamic120_forget_remote_state();
+            }
+        }
+        return;
+    }
+
+    if (settings_key_is_cylinder(key)) {
+        settings_request_cylinder_stop();
+        if ([d boolForKey:kSettingsCylinderRemadeEnabled] &&
+            g_springboard_rc_ready) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                uint64_t deadline = settings_now_us() + 2000000ULL;
+                while (g_cylinder_live_running && settings_now_us() < deadline) {
+                    usleep(20000);
+                }
+                bool ok = false;
+                @synchronized (settings_rc_lock()) {
+                    if (settings_cleanup_in_progress() ||
+                        ![d boolForKey:kSettingsCylinderRemadeEnabled] ||
+                        !g_springboard_rc_ready) return;
+                    ok = settings_apply_cylinder_from_defaults_locked(
+                        d, "Cylinder Remade live settings");
+                    settings_mark_tweak_applied(
+                        kSettingsCylinderRemadeEnabled,
+                        ok && [d boolForKey:kSettingsCylinderRemadeEnabled]);
+                    printf("[SETTINGS] live Cylinder Remade apply result=%d effect=%s\n",
+                           ok,
+                           cnd_cylinder_effect_identifier(
+                               settings_cylinder_effect_from_defaults(d)));
+                }
+                if (ok) settings_start_cylinder_live_loop();
+                settings_notify_package_queue_changed_async();
+            });
+        } else if (![d boolForKey:kSettingsCylinderRemadeEnabled]) {
+            settings_mark_tweak_applied(kSettingsCylinderRemadeEnabled, NO);
+            settings_notify_package_queue_changed_async();
+            if (g_springboard_rc_ready) {
+                dispatch_async(dispatch_get_global_queue(0, 0), ^{
+                    uint64_t deadline = settings_now_us() + 2000000ULL;
+                    while (g_cylinder_live_running && settings_now_us() < deadline) {
+                        usleep(20000);
+                    }
+                    @synchronized (settings_rc_lock()) {
+                        if (g_springboard_rc_ready) {
+                            (void)cylinderremade_stop_in_session();
+                        }
+                    }
+                });
+            } else {
+                cylinderremade_forget_remote_state();
+            }
+        }
+        settings_reconcile_snowboard_automatic_repair_lifetime();
+        return;
+    }
+
     if (settings_key_is_nsbar(key)) {
         if ([d boolForKey:kSettingsNSBarEnabled] && g_springboard_rc_ready) {
             settings_apply_nsbar_once_async("live settings");
@@ -17043,6 +17536,7 @@ void settings_register_defaults(void)
         kSettingsRunSandboxEscape:   @YES,
         kSettingsRunPatchSandboxExt: @NO,
         kSettingsKeepAlive:          @YES,
+        kSettingsFixerUpper:         @NO,
 
         kSettingsSBCEnabled:    @NO,
         kSettingsSBCDockIcons:  @(kSBCDefaultDockIcons),
@@ -17116,6 +17610,9 @@ void settings_register_defaults(void)
         kSettingsTypeBannerEnabled: @NO,
         kSettingsNotificationIslandEnabled: @NO,
 
+        kSettingsCylinderRemadeEnabled: @NO,
+        kSettingsCylinderRemadeEffect: @"cubeInside",
+
         kSettingsFastLockXLiteEnabled: @NO,
         kSettingsFastLockXLiteBlockMusic: @NO,
         kSettingsFastLockXLiteBlockFlashlight: @NO,
@@ -17182,6 +17679,7 @@ void settings_register_defaults(void)
         kSettingsLiveWPVideoPath: @"",
 
         kSettingsAppSwitcherGridEnabled: @NO,
+        kSettingsDynamic120Enabled: @NO,
 
         kSettingsExperimentalTweaksEnabled: @NO,
 
@@ -17257,8 +17755,10 @@ void settings_register_defaults(void)
     settings_install_screen_awake_observers();
 }
 
-static void settings_run_actions_internal(BOOL pendingOnly,
-                                          NSString *queueCompletionToken)
+static void settings_run_actions_internal(
+    BOOL pendingOnly,
+    NSString *queueCompletionToken,
+    BOOL explicitlyIncludesSBCustomizer)
 {
     NSString *completionToken = [queueCompletionToken copy];
     if (!settings_device_supported()) {
@@ -17316,6 +17816,8 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             BOOL typeBannerEnabled = settings_typebanner_install_allowed() && [d boolForKey:kSettingsTypeBannerEnabled];
             BOOL notificationIslandEnabled = settings_notificationisland_install_allowed() && [d boolForKey:kSettingsNotificationIslandEnabled];
             BOOL appSwitcherGridEnabled = [d boolForKey:kSettingsAppSwitcherGridEnabled];
+            BOOL dynamic120Enabled = [d boolForKey:kSettingsDynamic120Enabled];
+            BOOL cylinderEnabled = [d boolForKey:kSettingsCylinderRemadeEnabled];
             BOOL themerEnabled = [d boolForKey:kSettingsThemerEnabled];
             // SnowBoard Remix is an explicit IconServices transaction. The
             // legacy preference remains readable for migration only and must
@@ -17325,7 +17827,13 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             BOOL layoutExtrasEnabled = [d boolForKey:kSettingsLayoutExtrasEnabled];
             BOOL stageStripEnabled = settings_stagestrip_install_allowed() && [d boolForKey:kSettingsStageStripEnabled];
             BOOL gravityLiteEnabled = [d boolForKey:kSettingsGravityLiteEnabled];
-            BOOL runSBC = settings_enabled_tweak_should_run(d, kSettingsSBCEnabled, springBoardPendingOnly);
+            // SBCEnabled represents the current one-shot activation and is
+            // cleared at a SpringBoard boundary. A generic pending run must
+            // not turn stale state into an automatic post-respring reapply; a
+            // queue-owned run needs an explicit SBC install action.
+            BOOL runSBC = (!pendingOnly || explicitlyIncludesSBCustomizer) &&
+                settings_enabled_tweak_should_run(
+                    d, kSettingsSBCEnabled, springBoardPendingOnly);
             BOOL runDarkTweaks = settings_dark_tweaks_should_run(d, springBoardPendingOnly);
             BOOL runStatBar = settings_enabled_tweak_should_run(d, kSettingsStatBarEnabled, springBoardPendingOnly);
             BOOL runNSBar = settings_enabled_tweak_should_run(d, kSettingsNSBarEnabled, springBoardPendingOnly);
@@ -17335,6 +17843,8 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             BOOL runTypeBanner = settings_typebanner_install_allowed() && settings_enabled_tweak_should_run(d, kSettingsTypeBannerEnabled, springBoardPendingOnly);
             BOOL runNotificationIsland = settings_notificationisland_install_allowed() && settings_enabled_tweak_should_run(d, kSettingsNotificationIslandEnabled, springBoardPendingOnly);
             BOOL runAppSwitcherGrid = settings_enabled_tweak_should_run(d, kSettingsAppSwitcherGridEnabled, springBoardPendingOnly);
+            BOOL runDynamic120 = settings_enabled_tweak_should_run(d, kSettingsDynamic120Enabled, springBoardPendingOnly);
+            BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderRemadeEnabled, springBoardPendingOnly);
             BOOL runThemer = settings_enabled_tweak_should_run(d, kSettingsThemerEnabled, springBoardPendingOnly);
             BOOL runSnowBoardLite = NO;
             BOOL runLiveWP = settings_enabled_tweak_should_run(d, kSettingsLiveWPEnabled, springBoardPendingOnly);
@@ -17346,7 +17856,7 @@ static void settings_run_actions_internal(BOOL pendingOnly,
                 settings_note_themer_stage_conflict(YES);
             }
             BOOL cleanupDisabledSpringBoardTweaks = settings_disabled_applied_springboard_cleanup_needed(d);
-            BOOL needsSpringBoardWork = runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runRSSI || runAxonLite || runGravityLite || runLayoutExtras || runTypeBanner || runNotificationIsland || runAppSwitcherGrid || runThemer || runLiveWP || runStageStrip || cleanupDisabledSpringBoardTweaks;
+            BOOL needsSpringBoardWork = runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runRSSI || runAxonLite || runGravityLite || runLayoutExtras || runTypeBanner || runNotificationIsland || runAppSwitcherGrid || runDynamic120 || runCylinder || runThemer || runLiveWP || runStageStrip || cleanupDisabledSpringBoardTweaks;
             BOOL runSandboxEscape = [d boolForKey:kSettingsRunSandboxEscape] && (!pendingOnly || needsSpringBoardWork);
             // TypeBanner prewarms its hidden SpringBoard window during Apply
             // and reuses the open SpringBoard session for text-only updates.
@@ -17373,6 +17883,8 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             if (runTypeBanner) total++;
             if (runNotificationIsland) total++;
             if (runAppSwitcherGrid) total++;
+            if (runDynamic120) total++;
+            if (runCylinder) total++;
             if (runStageStrip) total++;
             if (cleanupDisabledSpringBoardTweaks) total++;
             NSUInteger step = 0;
@@ -17389,6 +17901,11 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             if (runAxonLite) [enabledTweaks addObject:@"axon"];
             if (runNotificationIsland) [enabledTweaks addObject:@"notification-island"];
             if (runAppSwitcherGrid) [enabledTweaks addObject:@"app-switcher-grid"];
+            if (runDynamic120) [enabledTweaks addObject:@"dynamic-120"];
+            if (runCylinder) {
+                [enabledTweaks addObject:[NSString stringWithFormat:@"cylinder(%@)",
+                                          settings_cylinder_effect_display_name(d)]];
+            }
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
             if (runDarkTweaks) [enabledTweaks addObject:@"dark"];
@@ -17418,6 +17935,11 @@ static void settings_run_actions_internal(BOOL pendingOnly,
                 if (!axonLiteEnabled) g_axonlite_live_stop_requested = 1;
                 if (!typeBannerEnabled) g_typebanner_live_stop_requested = 1;
                 if (!notificationIslandEnabled) g_notificationisland_live_stop_requested = 1;
+                if (!dynamic120Enabled) dynamic120_forget_remote_state();
+                if (!cylinderEnabled) {
+                    settings_request_cylinder_stop();
+                    cylinderremade_forget_remote_state();
+                }
                 if (!themerEnabled && !snowboardLiteEnabled) g_themer_live_stop_requested = 1;
                 if (!liveWPEnabled) g_livewp_live_stop_requested = 1;
                 if (!gravityLiteEnabled) settings_request_gravitylite_stop();
@@ -17753,6 +18275,53 @@ static void settings_run_actions_internal(BOOL pendingOnly,
                         appswitchergrid_stop_in_session();
                     }
 
+                    if (runDynamic120) {
+                        settings_progress(&step, total,
+                                          "Requesting Dynamic 120 Hz assertions");
+                        bool ok = dynamic120_apply_in_session();
+                        settings_mark_tweak_applied(
+                            kSettingsDynamic120Enabled,
+                            ok && [d boolForKey:kSettingsDynamic120Enabled]);
+                        Dynamic120Scope scope = dynamic120_scope();
+                        printf("[SETTINGS] Dynamic 120 Hz result=%d scope=%s\n",
+                               ok, dynamic120_scope_name(scope));
+                        log_user("%s Dynamic 120 Hz %s (scope: %s).\n",
+                                 ok ? "[OK]" : "[WARN]",
+                                 ok ? "assertion active" :
+                                      "did not apply cleanly",
+                                 dynamic120_scope_name(scope));
+                        cyanide_upload_log_milestone(
+                            ok ? @"dynamic-120-applied" :
+                                 @"dynamic-120-failed");
+                    } else if (!dynamic120Enabled &&
+                               dynamic120_is_active()) {
+                        (void)dynamic120_stop_in_session();
+                    }
+
+                    if (runCylinder) {
+                        settings_progress(&step, total,
+                                          "Installing Cylinder Remade animation timelines");
+                        bool ok = settings_apply_cylinder_from_defaults_locked(
+                            d, "Cylinder Remade");
+                        settings_mark_tweak_applied(
+                            kSettingsCylinderRemadeEnabled,
+                            ok && [d boolForKey:kSettingsCylinderRemadeEnabled]);
+                        log_user("%s Cylinder Remade %s (%s).\n",
+                                 ok ? "[OK]" : "[WARN]",
+                                 ok ? "animation timeline active" : "did not install cleanly",
+                                 cnd_cylinder_effect_display_name(
+                                     settings_cylinder_effect_from_defaults(d)));
+                        cyanide_upload_log_milestone(
+                            ok ? @"cylinder-remade-applied" :
+                                 @"cylinder-remade-failed");
+                        if (!ok) {
+                            runHadBlockingFailure = YES;
+                            runCompletionMessage = @"Cylinder Remade did not install cleanly.";
+                        }
+                    } else if (!cylinderEnabled && cylinderremade_is_active()) {
+                        (void)cylinderremade_stop_in_session();
+                    }
+
                     if (runStageStrip) {
                         settings_progress(&step, total, "Installing Dynamic Stage Lite");
                         bool ok = stagestrip_apply_in_session(4);
@@ -17840,6 +18409,11 @@ static void settings_run_actions_internal(BOOL pendingOnly,
                 } else if (!notificationIslandEnabled) {
                     g_notificationisland_live_stop_requested = 1;
                 }
+                if (runCylinder) {
+                    settings_start_cylinder_live_loop();
+                } else if (!cylinderEnabled) {
+                    settings_request_cylinder_stop();
+                }
             }
 
             if (runTypeBanner) {
@@ -17861,7 +18435,7 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             if (startStageStripControlLoopAfterInstall) {
                 stagestrip_start_control_loop();
             }
-            if (runStatBar || runNSBar || runNiceBarLite || runRSSI || runAxonLite || runTypeBanner || runNotificationIsland || runLiveWP || startStageStripControlLoopAfterInstall)
+            if (runStatBar || runNSBar || runNiceBarLite || runRSSI || runAxonLite || runTypeBanner || runNotificationIsland || runCylinder || runLiveWP || startStageStripControlLoopAfterInstall)
                 cyanide_upload_log_milestone(@"live-tweaks-started");
 
             if (!settings_has_persistent_springboard_remote_call_user()) {
@@ -17908,7 +18482,8 @@ static void settings_run_actions_internal(BOOL pendingOnly,
                 &g_settings_actions_rerun_requested, 1, 0);
             if (rerunRequested && completionToken.length == 0) {
                 log_user("[RUN] Applying queued follow-up run.\n");
-                settings_run_actions_internal(pendingOnly, nil);
+                settings_run_actions_internal(
+                    pendingOnly, nil, explicitlyIncludesSBCustomizer);
                 return;
             }
             BOOL completionSucceeded = runSucceeded && !rerunRequested;
@@ -17947,7 +18522,10 @@ static void settings_run_actions_internal(BOOL pendingOnly,
             });
             if (rerunRequested) {
                 log_user("[RUN] Applying queued follow-up run after rejecting the overlapping queue acknowledgement.\n");
-                settings_run_actions_internal(pendingOnly, nil);
+                settings_run_actions_internal(
+                    pendingOnly, nil,
+                    completionToken.length == 0 &&
+                        explicitlyIncludesSBCustomizer);
             }
         }
     });
@@ -17955,22 +18533,25 @@ static void settings_run_actions_internal(BOOL pendingOnly,
 
 void settings_run_actions(void)
 {
-    settings_run_actions_internal(NO, nil);
+    settings_run_actions_internal(NO, nil, YES);
 }
 
 void settings_run_pending_actions(void)
 {
-    settings_run_actions_internal(YES, nil);
+    settings_run_actions_internal(YES, nil, NO);
 }
 
-void settings_run_pending_actions_for_queue_token(NSString *completionToken)
+void settings_run_pending_actions_for_queue_token(
+    NSString *completionToken,
+    BOOL explicitlyIncludesSBCustomizer)
 {
     if (completionToken.length == 0) {
         settings_post_queued_run_complete_async(
             completionToken, NO, @"The queue completion token was missing.");
         return;
     }
-    settings_run_actions_internal(YES, completionToken);
+    settings_run_actions_internal(
+        YES, completionToken, explicitlyIncludesSBCustomizer);
 }
 
 typedef NS_ENUM(NSInteger, SettingsSection) {
@@ -18001,6 +18582,9 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionFastLockXLite,
     SectionFontChanger,
     SectionCCTheming,
+    // Appended to preserve the PackageCatalog mirrors above it.
+    SectionDynamic120,
+    SectionCylinderRemade,
     SectionCount,
 };
 
@@ -18233,6 +18817,15 @@ static BOOL settings_snowboard_automatic_repair_is_active(void)
         [CNDSnowBoardRemix hasAutomaticRepairData];
 }
 
+static BOOL settings_snowboard_fixer_upper_is_active(void)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    return [defaults boolForKey:kSettingsFixerUpper] &&
+        [defaults boolForKey:kSettingsSnowBoardRemixInstallConsumerMappings] &&
+        CNDTransientAppliedStateIsActive(
+            CNDTransientAppliedStateSnowBoardRemix);
+}
+
 static BOOL settings_snowboard_automatic_repair_uses_external_power(
     UIDeviceBatteryState state)
 {
@@ -18246,10 +18839,141 @@ static void settings_schedule_snowboard_automatic_repair_internal(
     NSUInteger attempt);
 static void settings_arm_snowboard_automatic_repair(void);
 
+static void settings_schedule_snowboard_fixer_upper_audit(NSString *reason)
+{
+    if (settings_app_state_is_foreground()) return;
+    if (!settings_snowboard_fixer_upper_is_active()) return;
+    if (!__sync_bool_compare_and_swap(
+            &g_sbl_fixer_upper_audit_queued_or_running, 0, 1)) return;
+
+    NSString *reasonCopy = [reason copy] ?: @"one-minute timer";
+    dispatch_async(settings_snowboard_automatic_repair_queue(), ^{
+        @autoreleasepool {
+            BOOL actionClaimed = NO;
+            BOOL mutationClaimed = NO;
+            BOOL repaired = NO;
+            BOOL repairSucceeded = NO;
+            NSString *failureStage = nil;
+            NSString *failureMessage = nil;
+            @try {
+                if (settings_app_state_is_foreground()) return;
+                if (!settings_snowboard_fixer_upper_is_active()) return;
+
+                /* The lifecycle snapshot is intentionally observation-only.
+                 * Unknown/not-ready means wait for an explicit user-owned KRW
+                 * action; Fixer Upper never starts or recovers the exploit. */
+                CNDKRWLifecycleSnapshot *snapshot =
+                    settings_current_krw_lifecycle_snapshot();
+                if (snapshot.primitiveReadiness !=
+                        CNDKRWPrimitiveReadinessReady) return;
+
+                PackageQueue *packageQueue = [PackageQueue sharedQueue];
+                CNDQueuedTransaction *transaction =
+                    packageQueue.durableTransaction;
+                BOOL queueIsExecuting = packageQueue.commitInFlight ||
+                    transaction.state ==
+                        CNDQueuedTransactionStateRunningBeforeRespring ||
+                    transaction.state ==
+                        CNDQueuedTransactionStateAwaitingRespring ||
+                    transaction.state ==
+                        CNDQueuedTransactionStateReadyAfterRespring ||
+                    transaction.state ==
+                        CNDQueuedTransactionStateRunningAfterRespring;
+                if (queueIsExecuting) return;
+
+                actionClaimed = settings_try_claim_actions_lock(
+                    "SnowBoard Fixer Upper",
+                    "[FIXER_UPPER] Another action is running; this audit was skipped.");
+                if (!actionClaimed) return;
+                mutationClaimed = settings_begin_snowboard_mutation(NO);
+                if (!mutationClaimed) return;
+                if (settings_app_state_is_foreground()) return;
+                if (!settings_snowboard_fixer_upper_is_active()) return;
+
+                log_user("[FIXER_UPPER] Running Icon Fix guard verification (trigger=%s).\n",
+                         reasonCopy.UTF8String ?: "unknown");
+                NSDictionary<NSString *, id> *audit =
+                    [CNDSnowBoardRemix auditIconFixGuards];
+                BOOL needsRepair = [audit[@"needsRepair"] boolValue] &&
+                    [audit[@"repairAllowed"] boolValue];
+                if (needsRepair) {
+                    repaired = YES;
+                    NSArray<NSString *> *repairComponents =
+                        [audit[@"repairComponents"]
+                            isKindOfClass:NSArray.class]
+                            ? audit[@"repairComponents"]
+                            : (audit[@"revertedComponents"] ?: @[]);
+                    log_user("[FIXER_UPPER] Repairable Icon Fix state detected in %s; repairing only verified targets (trigger=%s).\n",
+                             [[repairComponents
+                                 componentsJoinedByString:@", "] UTF8String] ?:
+                                 "one or more Icon Fix guards",
+                             reasonCopy.UTF8String ?: "unknown");
+                    NSDictionary<NSString *, id> *repair =
+                        [CNDSnowBoardRemix repairIconFixComponents:
+                            repairComponents];
+                    repairSucceeded = [repair[@"ok"] boolValue];
+                    if (repairSucceeded) {
+                        g_sbl_fixer_upper_last_failure_stage = nil;
+                        log_user("[OK] Fixer Upper independently repaired every proven-stock Icon Fix component.\n");
+                    } else {
+                        failureStage = [repair[@"stage"]
+                            isKindOfClass:NSString.class]
+                            ? repair[@"stage"] : @"repair-failed";
+                        failureMessage = [repair[@"message"]
+                            isKindOfClass:NSString.class]
+                            ? repair[@"message"] :
+                            @"Icon Fixes did not reapply cleanly.";
+                    }
+                } else if (![audit[@"ok"] boolValue]) {
+                    failureStage = [audit[@"stage"]
+                        isKindOfClass:NSString.class]
+                        ? audit[@"stage"] : @"audit-unverified";
+                    failureMessage = [audit[@"message"]
+                        isKindOfClass:NSString.class]
+                        ? audit[@"message"] :
+                        @"One or more Icon Fix guards could not be classified.";
+                    if ([failureStage isEqualToString:@"krw-unavailable"]) {
+                        settings_publish_krw_lifecycle_observation(YES);
+                    }
+                } else {
+                    g_sbl_fixer_upper_last_failure_stage = nil;
+                }
+
+                if (failureStage.length > 0 &&
+                    ![failureStage isEqualToString:
+                        g_sbl_fixer_upper_last_failure_stage]) {
+                    g_sbl_fixer_upper_last_failure_stage = [failureStage copy];
+                    log_user("[FIXER_UPPER] Audit stopped safely at %s: %s\n",
+                             failureStage.UTF8String ?: "unknown",
+                             failureMessage.UTF8String ?: "unknown");
+                }
+            } @finally {
+                if (mutationClaimed) settings_end_snowboard_mutation();
+                if (actionClaimed) settings_release_actions_lock();
+                __sync_lock_release(
+                    &g_sbl_fixer_upper_audit_queued_or_running);
+            }
+
+            if (repaired) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [[NSNotificationCenter defaultCenter]
+                        postNotificationName:
+                            PackageQueueDidChangeNotification
+                                      object:[PackageQueue sharedQueue]];
+                    if (!repairSucceeded) {
+                        cyanide_upload_log_if_enabled();
+                    }
+                });
+            }
+        }
+    });
+}
+
 static BOOL settings_run_snowboard_automatic_repair(
     NSString *reason,
     NSUInteger attempt)
 {
+    if (settings_app_state_is_foreground()) return NO;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if (![defaults boolForKey:kSettingsKeepAlive]) return NO;
     // Recheck after dispatching off-main: a charger may have been removed
@@ -18315,9 +19039,6 @@ static BOOL settings_run_snowboard_automatic_repair(
         return NO;
     }
 
-    __block BOOL hailMaryApplicable = NO;
-    __block BOOL hailMaryOK =
-        __sync_fetch_and_add(&g_sbl_automatic_hail_mary_confirmed, 0) != 0;
     __block BOOL updateRepairOK = NO;
     __block NSDictionary<NSString *, id> *updateRepairResult = nil;
     __block NSString *completionMessage = nil;
@@ -18328,30 +19049,12 @@ static BOOL settings_run_snowboard_automatic_repair(
     @try {
         // A queued Restore may have finished between the earlier active-state
         // check and gate acquisition. Never mutate its now-restored state.
+        if (settings_app_state_is_foreground()) return NO;
         if (!settings_snowboard_automatic_repair_is_active()) return NO;
         log_session_begin();
         sessionBegan = YES;
         log_user("[SBR_AUTO] Starting Automatic Repair trigger=%s attempt=%lu.\n",
                  reason.UTF8String ?: "unknown", (unsigned long)(attempt + 1));
-        NSString *supportReason = nil;
-        hailMaryApplicable = CNDHailMaryImpRedirectIsSupported(&supportReason);
-        if (hailMaryApplicable && !hailMaryOK) {
-            attempted = YES;
-            NSDictionary<NSString *, id> *hailMary =
-                [CNDSnowBoardRemix setTransparencyFixEnabled:YES];
-            hailMaryOK = [hailMary[@"ok"] boolValue];
-            if (hailMaryOK) {
-                __sync_lock_test_and_set(
-                    &g_sbl_automatic_hail_mary_confirmed, 1);
-            } else {
-                log_user("[SBR_AUTO] Transparency Fix did not confirm: %s\n",
-                    [hailMary[@"message"] UTF8String] ?: "unknown failure");
-            }
-        } else if (!hailMaryApplicable) {
-            printf("[SBR_AUTO] Transparency Fix unavailable: %s\n",
-                   supportReason.UTF8String ?: "unsupported");
-        }
-
         if ([defaults boolForKey:kSettingsKeepAlive]) {
             attempted = YES;
             updateRepairResult = settings_update_repair_snowboard_remix();
@@ -18363,9 +19066,9 @@ static BOOL settings_run_snowboard_automatic_repair(
             }
         }
 
-        BOOL ok = updateRepairOK && (!hailMaryApplicable || hailMaryOK);
+        BOOL ok = updateRepairOK;
         completionMessage = ok
-            ? @"Automatic Repair verified the Transparency Fix and repaired any changed or missing themed icon records."
+            ? @"Automatic Repair repaired any changed or missing themed icon records."
             : @"Automatic Repair was incomplete; it will retry after the current system activity settles.";
         log_user("%s SnowBoard Automatic Repair: %s\n",
                  ok ? "[OK]" : "[WARN]", completionMessage.UTF8String);
@@ -18396,7 +19099,7 @@ static BOOL settings_run_snowboard_automatic_repair(
     }
 
     NSString *message = completionMessage ?: @"Automatic Repair finished.";
-    BOOL success = updateRepairOK && (!hailMaryApplicable || hailMaryOK);
+    BOOL success = updateRepairOK;
     if (success) {
         settings_schedule_substantial_update_repair_respring(
             updateRepairResult, @"automatic-update-repair");
@@ -18506,6 +19209,10 @@ static void settings_enqueue_snowboard_automatic_repair(
     // turn an event received during that pass into a new debounce window.
     NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + MAX(0.0, delay);
     dispatch_block_t schedule = ^{
+        if (settings_app_state_is_foreground()) {
+            settings_cancel_pending_snowboard_automatic_repair();
+            return;
+        }
         if (!settings_snowboard_automatic_repair_is_active()) {
             settings_cancel_pending_snowboard_automatic_repair();
             return;
@@ -18551,30 +19258,27 @@ static void settings_schedule_snowboard_automatic_repair(
         reason, delay, 0);
 }
 
-void settings_request_snowboard_automatic_repair(NSString *reason)
-{
-    settings_reconcile_snowboard_automatic_repair_lifetime();
-    // A completed queue may have explicitly restored or replaced the guarded
-    // dispatch entry. Force the next active-theme pass to prove it again.
-    __sync_lock_test_and_set(&g_sbl_automatic_hail_mary_confirmed, 0);
-    settings_schedule_snowboard_automatic_repair(
-        reason.length > 0 ? reason : @"completed SnowBoard operation", 5.0);
-}
-
 void settings_reconcile_snowboard_automatic_repair_lifetime(void)
 {
     // Read the current state when the block runs, rather than capturing an
     // earlier enable decision that a concurrent Restore/toggle can supersede.
     dispatch_block_t reconcile = ^{
-        BOOL active = settings_snowboard_automatic_repair_is_active();
-        // Automatic Repair is the only owner of this process's background
-        // lifetime. A pending respring handoff no longer keeps the app alive:
-        // Cyanide does not run unattended work behind the user's back, and a
-        // controlled respring starts only while Cyanide is actually frontmost.
-        ds_keepalive_apply_enabled(active);
-        if (!active) {
+        BOOL automaticRepairActive =
+            settings_snowboard_automatic_repair_is_active();
+        BOOL fixerUpperActive = settings_snowboard_fixer_upper_is_active();
+        BOOL cylinderLiveFeedActive =
+            [NSUserDefaults.standardUserDefaults
+                boolForKey:kSettingsCylinderRemadeEnabled] &&
+            g_springboard_rc_ready;
+        // Automatic Repair, Fixer Upper, and app-side Cylinder sampling share
+        // one audio owner. Their work, cadence, and state remain independent;
+        // a pending respring handoff does not keep Cyanide alive by itself.
+        ds_keepalive_apply_enabled(
+            automaticRepairActive || fixerUpperActive ||
+            cylinderLiveFeedActive);
+
+        if (!automaticRepairActive) {
             settings_cancel_pending_snowboard_automatic_repair();
-            __sync_lock_test_and_set(&g_sbl_automatic_hail_mary_confirmed, 0);
             if (g_sbl_automatic_repair_power_observer) {
                 [NSNotificationCenter.defaultCenter
                     removeObserver:g_sbl_automatic_repair_power_observer];
@@ -18587,77 +19291,112 @@ void settings_reconcile_snowboard_automatic_repair_lifetime(void)
                 dispatch_source_cancel(g_sbl_automatic_repair_timer);
                 g_sbl_automatic_repair_timer = nil;
             }
-            return;
+        } else {
+            if (!g_sbl_automatic_repair_power_observer) {
+                g_sbl_automatic_repair_power_monitoring_was_enabled =
+                    UIDevice.currentDevice.batteryMonitoringEnabled;
+                UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+                g_sbl_automatic_repair_last_power_state =
+                    UIDevice.currentDevice.batteryState;
+                g_sbl_automatic_repair_power_observer =
+                    [NSNotificationCenter.defaultCenter
+                        addObserverForName:
+                            UIDeviceBatteryStateDidChangeNotification
+                        object:nil queue:NSOperationQueue.mainQueue
+                        usingBlock:^(NSNotification *note) {
+                            (void)note;
+                            UIDeviceBatteryState state =
+                                UIDevice.currentDevice.batteryState;
+                            UIDeviceBatteryState previous =
+                                g_sbl_automatic_repair_last_power_state;
+                            if (state != UIDeviceBatteryStateUnknown) {
+                                g_sbl_automatic_repair_last_power_state = state;
+                            }
+                            settings_reconcile_snowboard_automatic_repair_lifetime();
+                            // Unknown is an unavailable reading, not a power edge.
+                            if (state != UIDeviceBatteryStateUnknown &&
+                                previous != UIDeviceBatteryStateUnknown &&
+                                settings_snowboard_automatic_repair_uses_external_power(state) !=
+                                    settings_snowboard_automatic_repair_uses_external_power(previous)) {
+                                settings_schedule_snowboard_automatic_repair_immediately(
+                                    settings_snowboard_automatic_repair_uses_external_power(state)
+                                        ? @"external power connected"
+                                        : @"external power disconnected");
+                            }
+                        }];
+            }
+            if (!settings_snowboard_automatic_repair_uses_external_power(
+                    UIDevice.currentDevice.batteryState)) {
+                if (g_sbl_automatic_repair_timer) {
+                    dispatch_source_cancel(g_sbl_automatic_repair_timer);
+                    g_sbl_automatic_repair_timer = nil;
+                }
+            } else if (!g_sbl_automatic_repair_timer) {
+                g_sbl_automatic_repair_timer = dispatch_source_create(
+                    DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+                    dispatch_get_main_queue());
+                dispatch_source_set_timer(
+                    g_sbl_automatic_repair_timer,
+                    dispatch_time(DISPATCH_TIME_NOW,
+                                  30LL * 60LL * NSEC_PER_SEC),
+                    30ULL * 60ULL * NSEC_PER_SEC,
+                    30ULL * NSEC_PER_SEC);
+                dispatch_source_t timer = g_sbl_automatic_repair_timer;
+                dispatch_source_set_event_handler(timer, ^{
+                    if (timer != g_sbl_automatic_repair_timer) return;
+                    settings_reconcile_snowboard_automatic_repair_lifetime();
+                    if (timer != g_sbl_automatic_repair_timer) return;
+                    settings_schedule_snowboard_automatic_repair(
+                        @"periodic integrity audit", 0.0);
+                });
+                dispatch_resume(g_sbl_automatic_repair_timer);
+            }
         }
 
-        if (!g_sbl_automatic_repair_power_observer) {
-            g_sbl_automatic_repair_power_monitoring_was_enabled =
-                UIDevice.currentDevice.batteryMonitoringEnabled;
-            UIDevice.currentDevice.batteryMonitoringEnabled = YES;
-            g_sbl_automatic_repair_last_power_state = UIDevice.currentDevice.batteryState;
-            g_sbl_automatic_repair_power_observer =
-                [NSNotificationCenter.defaultCenter
-                    addObserverForName:UIDeviceBatteryStateDidChangeNotification
-                    object:nil queue:NSOperationQueue.mainQueue
-                    usingBlock:^(NSNotification *note) {
-                        (void)note;
-                        UIDeviceBatteryState state = UIDevice.currentDevice.batteryState;
-                        UIDeviceBatteryState previous = g_sbl_automatic_repair_last_power_state;
-                        if (state != UIDeviceBatteryStateUnknown) {
-                            g_sbl_automatic_repair_last_power_state = state;
-                        }
-                        settings_reconcile_snowboard_automatic_repair_lifetime();
-                        // Unknown is an unavailable reading, not a power edge.
-                        if (state != UIDeviceBatteryStateUnknown &&
-                            previous != UIDeviceBatteryStateUnknown &&
-                            settings_snowboard_automatic_repair_uses_external_power(state) !=
-                                settings_snowboard_automatic_repair_uses_external_power(previous)) {
-                            settings_schedule_snowboard_automatic_repair_immediately(
-                                settings_snowboard_automatic_repair_uses_external_power(state)
-                                    ? @"external power connected" : @"external power disconnected");
-                        }
-                    }];
-        }
-        if (!settings_snowboard_automatic_repair_uses_external_power(
-                UIDevice.currentDevice.batteryState)) {
-            if (g_sbl_automatic_repair_timer) {
-                dispatch_source_cancel(g_sbl_automatic_repair_timer);
-                g_sbl_automatic_repair_timer = nil;
+        if (!fixerUpperActive) {
+            if (g_sbl_fixer_upper_timer) {
+                dispatch_source_cancel(g_sbl_fixer_upper_timer);
+                g_sbl_fixer_upper_timer = nil;
             }
-            return;
-        }
-        if (!g_sbl_automatic_repair_timer) {
-            g_sbl_automatic_repair_timer = dispatch_source_create(
+            g_sbl_fixer_upper_last_failure_stage = nil;
+        } else if (!g_sbl_fixer_upper_timer) {
+            g_sbl_fixer_upper_timer = dispatch_source_create(
                 DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
                 dispatch_get_main_queue());
             dispatch_source_set_timer(
-                g_sbl_automatic_repair_timer,
+                g_sbl_fixer_upper_timer,
                 dispatch_time(DISPATCH_TIME_NOW,
-                              30LL * 60LL * NSEC_PER_SEC),
-                30ULL * 60ULL * NSEC_PER_SEC,
-                30ULL * NSEC_PER_SEC);
-            dispatch_source_t timer = g_sbl_automatic_repair_timer;
+                              60LL * NSEC_PER_SEC),
+                60ULL * NSEC_PER_SEC,
+                5ULL * NSEC_PER_SEC);
+            dispatch_source_t timer = g_sbl_fixer_upper_timer;
             dispatch_source_set_event_handler(timer, ^{
-                if (timer != g_sbl_automatic_repair_timer) return;
+                if (timer != g_sbl_fixer_upper_timer) return;
                 settings_reconcile_snowboard_automatic_repair_lifetime();
-                if (timer != g_sbl_automatic_repair_timer) return;
-                settings_schedule_snowboard_automatic_repair(
-                    @"periodic integrity audit", 0.0);
+                if (timer != g_sbl_fixer_upper_timer) return;
+                settings_schedule_snowboard_fixer_upper_audit(
+                    @"one-minute timer");
             });
-            dispatch_resume(g_sbl_automatic_repair_timer);
+            dispatch_resume(g_sbl_fixer_upper_timer);
         }
     };
     if (NSThread.isMainThread) reconcile();
     else dispatch_async(dispatch_get_main_queue(), reconcile);
 }
 
-void settings_apply_snowboard_automatic_repair_enabled(BOOL enabled)
+void settings_apply_snowboard_fixer_upper_enabled(BOOL enabled)
 {
     settings_reconcile_snowboard_automatic_repair_lifetime();
     if (enabled) {
-        settings_schedule_snowboard_automatic_repair_immediately(
-            @"Automatic Repair enabled");
+        settings_schedule_snowboard_fixer_upper_audit(
+            @"Fixer Upper enabled");
     }
+}
+
+void settings_apply_snowboard_automatic_repair_enabled(BOOL enabled)
+{
+    (void)enabled;
+    settings_reconcile_snowboard_automatic_repair_lifetime();
 }
 
 void settings_run_snowboard_remix_reapply_action(void)
@@ -18678,6 +19417,8 @@ void settings_run_snowboard_remix_reapply_action(void)
 @property (nonatomic, copy)   NSString *pendingFontImportRole;
 - (void)forceDisableFastLockXLiteForExperimentalGateWithDefaults:(NSUserDefaults *)defaults;
 - (void)presentSBCDockAppPicker;
+- (Package *)cylinderRemadePackage;
+- (BOOL)queueCylinderRemadeApply;
 @end
 
 // Singleton delegate so MFMailCompose's host VC doesn't need to conform. Lives
@@ -19776,6 +20517,12 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         @{ @"kind": @"info",
            @"title": @"Selected Theme",
            @"subtitle": hasSelection ? selected : @"None selected. Pick or import a theme before applying SnowBoard Remix." },
+        @{ @"kind": @"info",
+           @"title": @"Pulsar Theme Updates",
+           @"subtitle": SBLPulsarThemeUpdateStatusSummary() },
+        @{ @"kind": @"button",
+           @"title": @"Check for Pulsar Update",
+           @"action": @"sbl-pulsar-check" },
         @{ @"kind": @"button",
            @"title": @"Import Theme Folder…",
            @"action": @"sbl-import-folder" },
@@ -19783,6 +20530,12 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
            @"title": @"Import Theme Archive (ZIP/DEB)…",
            @"action": @"sbl-import-archive" },
     ]];
+    if (SBLPulsarThemeUpdateIsPendingApply()) {
+        [rows addObject:@{ @"kind": @"button",
+                           @"title": @"Apply Pulsar Update",
+                           @"action": @"sbl-pulsar-apply",
+                           @"tintColor": UIColor.systemGreenColor }];
+    }
     if (hasSelection) {
         [rows addObject:@{ @"kind": @"button",
                            @"title": @"Clear Selected Theme",
@@ -19796,7 +20549,11 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         @{ @"kind": @"toggle",
            @"key": kSettingsKeepAlive,
            @"title": @"Automatic Repair",
-           @"subtitle": @"While SnowBoard is applied, keeps Cyanide alive for Update Repair and the Transparency Fix. Checks immediately when Cyanide opens or external power connects/disconnects, and every 30 minutes on external power." },
+           @"subtitle": @"While SnowBoard is applied, keeps Cyanide alive for journal-aware Update Repair. Runs only while Cyanide is backgrounded: when external power connects/disconnects and every 30 minutes on external power. Shared-cache fixes are owned by Fixer Upper." },
+        @{ @"kind": @"toggle",
+           @"key": kSettingsFixerUpper,
+           @"title": @"Fixer Upper",
+           @"subtitle": @"While SnowBoard and Icon Fixes are active, keeps Cyanide alive and, only while Cyanide is backgrounded, checks all eight exact Hail Mary, Clock, Calendar, Switcher, and App Library guards each minute without persisting reports. Unknown components are retried once and left untouched; each independently proven stock component is repaired without being blocked by a different route. It never starts KRW or resprings on its own." },
         @{ @"kind": @"toggle",
            @"key": kSettingsSnowBoardRemixDebugThreeAppLimit,
            @"title": @"Debug: Apply 4 Named Apps",
@@ -19807,7 +20564,7 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
            @"subtitle": @"When enabled, base Apply runs the per-boot Hail Mary transparency, Clock, Calendar, Switcher, and App Library miniature shared-cache fixes. No consumer injection, call, migration, or Home visibility precondition is used." },
         @{ @"kind": @"button",
            @"title": @"Manual Icon Fix",
-           @"subtitle": @"Immediately runs Hail Mary transparency, Clock, Calendar, Switcher, and App Library miniature fixes without applying a theme. It does not contact or restart a consumer; the next normal SpringBoard restart adopts them.",
+           @"subtitle": @"Independently attempts Hail Mary transparency, Clock, Calendar, Switcher, and App Library miniature fixes without applying a theme. A failure does not skip later components. It does not contact or restart a consumer; the next normal SpringBoard restart adopts them.",
            @"action": @"sbl-manual-icon-fix",
            @"tintColor": UIColor.systemGreenColor },
         @{ @"kind": @"button",
@@ -20221,6 +20978,57 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
     ];
 }
 
+- (NSArray<NSDictionary *> *)dynamic120Rows
+{
+    Dynamic120Scope scope = dynamic120_scope();
+    NSString *scopeName = [NSString stringWithUTF8String:
+        dynamic120_scope_name(scope)] ?: @"Inactive";
+    return @[
+        @{ @"kind": @"info",
+           @"title": [NSString stringWithFormat:@"Current scope: %@", scopeName],
+           @"subtitle": @"The required route is a retained SpringBoardFoundation frame-rate assertion (80-120 Hz, 120 preferred). A BacklightServices global unrestricted-framerate assertion is attempted and reported separately; global scope is never inferred from the local assertion." },
+        @{ @"kind": @"info",
+           @"title": @"No dylib injection",
+           @"subtitle": @"RemoteCall only asks stock signed SpringBoard and BacklightServices classes to create assertions. It installs no hook, target-process image, custom executable mapping, or shared-cache write." },
+        @{ @"kind": @"button",
+           @"title": @"Restore Stock Frame Rate",
+           @"subtitle": @"Invalidates and releases the retained assertions. A respring also restores stock policy.",
+           @"action": @"dynamic120-restore",
+           @"destructive": @YES },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)cylinderRemadeRows
+{
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSString *effect = settings_cylinder_effect_display_name(d);
+    BOOL active = cylinderremade_is_active();
+    Package *package = [self cylinderRemadePackage];
+    BOOL applyQueued = package &&
+        [[PackageQueue sharedQueue] intentForPackage:package] ==
+            PackageQueueIntentInstall;
+    return @[
+        @{ @"kind": @"info",
+           @"title": [NSString stringWithFormat:@"Effect: %@", effect],
+           @"subtitle": applyQueued
+                ? @"This effect is queued. The current timeline remains unchanged until you run the queue."
+                : active
+                ? @"The selected effect is installed on the current home-screen page lists."
+                : @"Choose one of the 27 manually remapped Cylinder Remade effects." },
+        @{ @"kind": @"info",
+           @"title": @"RemoteCall timeline engine",
+           @"subtitle": @"Cyanide precomputes Core Animation keyframes and scrubs their paused clocks from the home-screen scroll offset. No dylib or SpringBoard method hook is installed." },
+        @{ @"kind": @"button",
+           @"title": @"Choose Effect…",
+           @"action": @"cylinder-choose-effect" },
+        @{ @"kind": @"button",
+           @"title": @"Restore Stock Page Animations",
+           @"subtitle": @"Removes the keyed animations and restores the original layer timing state.",
+           @"action": @"cylinder-restore",
+           @"destructive": @YES },
+    ];
+}
+
 - (NSArray<NSDictionary *> *)fastLockXLiteRows
 {
     return @[
@@ -20300,6 +21108,15 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
     } else if (section == SectionAppSwitcherGrid) {
         [out addObject:@{@"title": @"Switcher style",
                          @"value": settings_tweak_is_applied(kSettingsAppSwitcherGridEnabled) ? @"Grid" : @"Stock"}];
+    } else if (section == SectionDynamic120) {
+        [out addObject:@{@"title": @"Assertion scope",
+                         @"value": [NSString stringWithUTF8String:
+                             dynamic120_scope_name(dynamic120_scope())] ?: @"Inactive"}];
+    } else if (section == SectionCylinderRemade) {
+        [out addObject:@{@"title": @"Effect",
+                         @"value": settings_cylinder_effect_display_name(d)}];
+        [out addObject:@{@"title": @"Runtime",
+                         @"value": cylinderremade_is_active() ? @"Active" : @"Inactive"}];
     } else if (section == SectionFastLockXLite) {
         BOOL alwaysOnIntent = [d boolForKey:kSettingsFastLockXLiteEnabled];
         BOOL alwaysOnApplied = settings_tweak_is_applied(kSettingsFastLockXLiteEnabled);
@@ -20375,6 +21192,8 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         case SectionTypeBanner: return self.typebannerRows;
         case SectionNotificationIsland: return self.notificationIslandRows;
         case SectionAppSwitcherGrid: return self.appSwitcherGridRows;
+        case SectionDynamic120: return self.dynamic120Rows;
+        case SectionCylinderRemade: return self.cylinderRemadeRows;
         case SectionFastLockXLite: return settings_fastlockx_lite_install_allowed() ? self.fastLockXLiteRows : @[];
         case SectionGravityLite: return self.gravityLiteRows;
         case SectionLocationSim: return self.locationSimRows;
@@ -20413,6 +21232,8 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
 #endif
         @{ @"title": @"Gravity Lite",       @"icon": @"arrow.down.circle.fill",              @"color": [UIColor systemGreenColor],  @"section": @(SectionGravityLite) },
         @{ @"title": @"App Switcher Grid",  @"icon": @"square.grid.2x2.fill",                @"color": [UIColor systemOrangeColor], @"section": @(SectionAppSwitcherGrid) },
+        @{ @"title": @"Dynamic 120 Hz",      @"icon": @"gauge.with.dots.needle.67percent",    @"color": [UIColor systemTealColor],   @"section": @(SectionDynamic120) },
+        @{ @"title": @"Cylinder Remade",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemPurpleColor], @"section": @(SectionCylinderRemade) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Remix",    @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -20481,6 +21302,7 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
         17, 18,
         28, 29, 30, 31, 32,
         33, 34, 35, 36, 37,
+        38, 39, 40, 41, 42,
     };
     if (rootRow < 0 ||
         rootRow >= (NSInteger)(sizeof(rows) / sizeof(rows[0]))) {
@@ -20501,7 +21323,7 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
     }
     switch ((RootSection)section) {
         case RootSectionActions:        return 6;
-        case RootSectionProbes:         return 12;
+        case RootSectionProbes:         return 17;
         case RootSectionAbout:          return 6;
         case RootSectionWarning:        return 0;
         case RootSectionCount:          return 0;
@@ -20588,6 +21410,12 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
     }
     if (s == SectionAppSwitcherGrid) {
         return @"Runtime patch. It changes SpringBoard's app switcher style in memory, writes no system files, and a respring restores stock. Unsupported builds may glitch the app switcher or crash SpringBoard.";
+    }
+    if (s == SectionDynamic120) {
+        return @"No-injection experiment. SpringBoard retains its stock SBFFrameRateAssertion with an 80-120 Hz range and 120 Hz preferred. kslop also requests BacklightServices' global unrestricted-framerate attribute, but reports global scope only after that service confirms acquisition. This cannot make an app render frames it does not request, Low Power Mode and thermal policy still win, and battery use may increase. Disable, Clean Up, or respring to restore stock policy.";
+    }
+    if (s == SectionCylinderRemade) {
+        return @"RemoteCall-only port of Ryan Nair's Cylinder Remade. The 27 page and icon effects are manually remapped into Core Animation timelines; kslop must remain alive in the background to sample the home-screen scroll offset. Current animation ownership is restored at each gesture, and changed page membership is rebuilt automatically at rest. Disable, Clean Up, or respring to restore stock animations.";
     }
     if (s == SectionGravityLite) {
         return @"RemoteCall-only core port of Julio Verne's Gravity. Run applies UIDynamicAnimator gravity, collision, bounce, friction, optional dock physics, and accelerometer steering to SpringBoard icon snapshots. It can restore the icon layout or fire a manual explosion pulse while the SpringBoard session is active.\n\nNot included in this core port: Activator/Home-button hooks, drag gestures, automatic shake effects, and preference-daemon notifications.";
@@ -21126,6 +21954,46 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
                     ? @"Verifying Original App Library Policy…"
                     : @"Verify Original App Library Policy";
                 break;
+            case 38:
+                symbol = @"checkmark.shield.fill";
+                color = UIColor.systemOrangeColor;
+                detail = @"One exact .34 no-op write • SpringBoard only";
+                cell.textLabel.text = running
+                    ? @"CC Volume Route Probe Running…"
+                    : @"Probe CC Volume Speaker Route";
+                break;
+            case 39:
+                symbol = @"speaker.wave.2.fill";
+                color = UIColor.systemPurpleColor;
+                detail = @"Forces themed CA package across route changes";
+                cell.textLabel.text = running
+                    ? @"Applying CC Volume Speaker Route…"
+                    : @"Apply CC Volume Speaker Route";
+                break;
+            case 40:
+                symbol = @"arrow.uturn.backward.circle.fill";
+                color = UIColor.systemGreenColor;
+                detail = @"Restores output-device route classification";
+                cell.textLabel.text = running
+                    ? @"Restoring CC Volume Route…"
+                    : @"Restore CC Volume Route";
+                break;
+            case 41:
+                symbol = @"checkmark.circle.fill";
+                color = UIColor.systemTealColor;
+                detail = @"Read-only • expects constant-zero speaker redirect";
+                cell.textLabel.text = running
+                    ? @"Verifying CC Speaker Redirect…"
+                    : @"Verify CC Volume Speaker Route";
+                break;
+            case 42:
+                symbol = @"checkmark.circle";
+                color = UIColor.systemGrayColor;
+                detail = @"Read-only • expects Apple's original classifier";
+                cell.textLabel.text = running
+                    ? @"Verifying Original CC Volume Route…"
+                    : @"Verify Original CC Volume Route";
+                break;
             default:
                 supported = NO;
                 reason = @"Unknown probe row.";
@@ -21224,7 +22092,7 @@ static void settings_run_discord_audio_mode_action(
         log_session_begin();
         log_user("[DISCORD_AUDIO] %s requested. Discord must be resident in an active call.\n",
                  restore ? "restore" : "apply");
-        if (!settings_ensure_kexploit()) {
+        if (!settings_ensure_krw_for_probe()) {
             log_user("[DISCORD_AUDIO] KRW acquisition or validation failed.\n");
             log_session_end();
             settings_release_actions_lock();
@@ -21603,7 +22471,7 @@ static void settings_run_discord_audio_mode_action(
                 CNDSpecialIconPresentationDispatchPermissionIsRunning() ||
                 CNDSpecialIconPresentationDispatchRedirectIsRunning();
             confirmTitle = @"Apply Flat App Library Miniatures?";
-            confirmMessage = @"Requires the matching same-boot App Library miniature ticket and exact original guard. It redirects SBHIconManager's Boolean prefersFlatImageLayers getter to SBIconImageView's ABI-identical Apple constant-true implementation, then verifies the complete guard and translation. On a fresh SpringBoard, the stock manager configuration propagates that policy through SBIconView and SBHLibraryIconViewController; SBHLibraryCategoryStackView then requests option 0x11 instead of 0x1 for the four 27-point children. Kill/restart SpringBoard normally after success and inspect the 2×2 miniature apps. This proves dispatch state, not rendered appearance.";
+            confirmMessage = @"Requires the matching same-boot App Library miniature ticket and exact original guard. It redirects SBHIconManager's Boolean prefersFlatImageLayers getter to SBIconImageView's ABI-identical Apple constant-true implementation, then verifies the complete guard and translation. After that proof, Cyanide opens one exact PID-bound SpringBoard session and re-runs the manager's stock configureLibraryViewController: path. The live controller value must verify true and SpringBoard must keep the same identity; no cache purge, view-tree walk, broad relayout, signal, or restart is used. Inspect the existing 2×2 miniatures afterward. Dispatch and controller state still do not constitute rendered-appearance proof.";
             runTitle = @"Apply";
             break;
         case 35:
@@ -21613,7 +22481,7 @@ static void settings_run_discord_audio_mode_action(
                 CNDSpecialIconPresentationDispatchPermissionIsRunning() ||
                 CNDSpecialIconPresentationDispatchRedirectIsRunning();
             confirmTitle = @"Restore App Library Mini Policy?";
-            confirmMessage = @"Requires the matching same-boot App Library miniature ticket and exact redirected guard. It restores SBHIconManager's original prefersFlatImageLayers getter with exact readback and stable translation. No process is contacted or restarted automatically.";
+            confirmMessage = @"Requires the matching same-boot App Library miniature ticket and exact redirected guard. It restores SBHIconManager's original prefersFlatImageLayers getter with exact readback and stable translation, then uses one exact PID-bound SpringBoard session to re-run the stock App Library controller configuration and verify the live value returned to false. No cache purge, view-tree walk, broad relayout, signal, or restart is used; inspect the existing 2×2 miniatures afterward.";
             runTitle = @"Restore";
             break;
         case 36:
@@ -21629,6 +22497,51 @@ static void settings_run_discord_audio_mode_action(
             confirmMessage = row == 36
                 ? @"Read-only SpringBoard translation and exact-guard check requiring SBHIconManager's prefersFlatImageLayers entry to contain the constant-true redirect. This proves dispatch state, not rendered appearance."
                 : @"Read-only SpringBoard translation and exact-guard check requiring SBHIconManager's prefersFlatImageLayers entry to contain Apple's original ivar getter word.";
+            runTitle = @"Verify";
+            break;
+        case 38:
+            supported = device &&
+                CNDSpecialIconPresentationDispatchProbeIsSupported(&reason);
+            running =
+                CNDSpecialIconPresentationDispatchPermissionIsRunning() ||
+                CNDSpecialIconPresentationDispatchRedirectIsRunning();
+            confirmTitle = @"Probe CC Volume Speaker Route?";
+            confirmMessage = @"Exact iPhone17,2 / 23A341 permission probe for MRUOutputDeviceAsset's output-device classifier entry in .34.dyldreadonly. It proves the live cache identity and exact 32-byte guard, writes the existing low word back unchanged, and requires exact readback plus stable SpringBoard translation. It performs no RemoteCall, process injection, route switch, or consumer restart. A confirmed same-boot report is required before Apply or Restore.";
+            runTitle = @"Run Probe";
+            break;
+        case 39:
+            supported = device &&
+                CNDSpecialIconPresentationDispatchProbeIsSupported(&reason);
+            running =
+                CNDSpecialIconPresentationDispatchPermissionIsRunning() ||
+                CNDSpecialIconPresentationDispatchRedirectIsRunning();
+            confirmTitle = @"Apply CC Volume Speaker Route?";
+            confirmMessage = @"Requires the matching same-boot CC volume ticket and exact original guard. It redirects MRUOutputDeviceAsset's route classifier to an Apple-signed, exact-ABI return-zero method. Every output route then selects the themed Volume*.ca speaker asset instead of a device-specific symbol. This intentionally removes AirPods and CarPlay-specific volume glyphs while active. Kill/restart SpringBoard normally after success, then connect and disconnect an audio device. This proves dispatch state, not rendered persistence.";
+            runTitle = @"Apply";
+            break;
+        case 40:
+            supported = device &&
+                CNDSpecialIconPresentationDispatchProbeIsSupported(&reason);
+            running =
+                CNDSpecialIconPresentationDispatchPermissionIsRunning() ||
+                CNDSpecialIconPresentationDispatchRedirectIsRunning();
+            confirmTitle = @"Restore Original CC Volume Route?";
+            confirmMessage = @"Requires the matching same-boot CC volume ticket and exact redirected guard. It restores Apple's original output-device classifier with exact readback and stable translation. Kill/restart SpringBoard normally afterward to restore route-specific AirPods and CarPlay glyph selection.";
+            runTitle = @"Restore";
+            break;
+        case 41:
+        case 42:
+            supported = device &&
+                CNDSpecialIconPresentationDispatchProbeIsSupported(&reason);
+            running =
+                CNDSpecialIconPresentationDispatchPermissionIsRunning() ||
+                CNDSpecialIconPresentationDispatchRedirectIsRunning();
+            confirmTitle = row == 41
+                ? @"Verify CC Volume Speaker Redirect?"
+                : @"Verify Original CC Volume Classifier?";
+            confirmMessage = row == 41
+                ? @"Read-only SpringBoard translation and exact-guard check requiring MRUOutputDeviceAsset's classifier entry to contain the constant-zero speaker redirect. This proves dispatch state, not rendered persistence."
+                : @"Read-only SpringBoard translation and exact-guard check requiring MRUOutputDeviceAsset's classifier entry to contain Apple's original route-classification implementation.";
             runTitle = @"Verify";
             break;
         default:
@@ -21733,26 +22646,30 @@ static void settings_run_discord_audio_mode_action(
                         });
                     });
             } else if (row >= 19) {
-                BOOL permission = row == 19 || row == 28 || row == 33;
+                BOOL permission = row == 19 || row == 28 || row == 33 ||
+                    row == 38;
                 CNDSpecialIconPresentationRoute route =
-                    row >= 33
-                        ? CNDSpecialIconPresentationRouteAppLibraryMiniatures
-                        : (row >= 28
-                            ? CNDSpecialIconPresentationRouteSwitcher
-                            : (row >= 24
-                                ? CNDSpecialIconPresentationRouteCalendar
-                                : CNDSpecialIconPresentationRouteClock));
+                    row >= 38
+                        ? CNDSpecialIconPresentationRouteCCVolumeSpeaker
+                        : (row >= 33
+                            ? CNDSpecialIconPresentationRouteAppLibraryMiniatures
+                            : (row >= 28
+                                ? CNDSpecialIconPresentationRouteSwitcher
+                                : (row >= 24
+                                    ? CNDSpecialIconPresentationRouteCalendar
+                                    : CNDSpecialIconPresentationRouteClock)));
                 CNDSpecialIconPresentationOperation operation =
                     CNDSpecialIconPresentationOperationApply;
-                if (row == 21 || row == 25 || row == 30 || row == 35) {
+                if (row == 21 || row == 25 || row == 30 || row == 35 ||
+                    row == 40) {
                     operation =
                         CNDSpecialIconPresentationOperationRestore;
                 } else if (row == 22 || row == 26 || row == 31 ||
-                           row == 36) {
+                           row == 36 || row == 41) {
                     operation =
                         CNDSpecialIconPresentationOperationVerifyRedirected;
                 } else if (row == 23 || row == 27 || row == 32 ||
-                           row == 37) {
+                           row == 37 || row == 42) {
                     operation =
                         CNDSpecialIconPresentationOperationVerifyOriginal;
                 }
@@ -21958,6 +22875,204 @@ static void settings_run_discord_audio_mode_action(
         popover.permittedArrowDirections = 0;
     }
     settings_present_controller(sheet, self);
+}
+
+- (void)applyPendingPulsarThemeUpdate
+{
+    if (!SBLPulsarThemeUpdateIsPendingApply()) {
+        UIAlertController *alert = [UIAlertController
+            alertControllerWithTitle:@"No Downloaded Pulsar Update"
+                             message:@"Check for a Pulsar update and download it before applying."
+                      preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK"
+                                                  style:UIAlertActionStyleCancel
+                                                handler:nil]];
+        settings_present_controller(alert, self);
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [self presentActivityLogWithCompletion:^{
+        settings_run_snowboard_remix_operation_with_completion(
+            @"Apply Pulsar Theme Update", YES, NO, ^{
+                settings_begin_snowboard_mutation(YES);
+                @try {
+                    return settings_apply_snowboard_theme_update();
+                } @finally {
+                    settings_end_snowboard_mutation();
+                    settings_reconcile_snowboard_automatic_repair_lifetime();
+                }
+            }, ^(NSDictionary<NSString *, id> *result) {
+                if ([result[@"ok"] boolValue]) {
+                    SBLMarkPulsarThemeUpdateApplied();
+                    (void)CNDTransientAppliedStateSetActiveForCurrentEpoch(
+                        CNDTransientAppliedStateSnowBoardRemix, YES);
+                    settings_notify_package_queue_changed_async();
+                }
+                [weakSelf reloadSectionOrAll:SectionSnowBoardLite];
+            });
+    }];
+}
+
+- (void)downloadPulsarThemeUpdateFromCheckResult:
+    (NSDictionary<NSString *, id> *)checkResult
+{
+    UIAlertController *downloading = [UIAlertController
+        alertControllerWithTitle:@"Downloading Pulsar…"
+                         message:@"The archive will be verified before it is imported."
+                  preferredStyle:UIAlertControllerStyleAlert];
+    UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc]
+        initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    spinner.translatesAutoresizingMaskIntoConstraints = NO;
+    [spinner startAnimating];
+    [downloading.view addSubview:spinner];
+    [NSLayoutConstraint activateConstraints:@[
+        [spinner.centerXAnchor constraintEqualToAnchor:downloading.view.centerXAnchor],
+        [spinner.bottomAnchor constraintEqualToAnchor:downloading.view.bottomAnchor
+                                              constant:-18.0],
+    ]];
+    settings_present_controller(downloading, self);
+
+    __weak typeof(self) weakSelf = self;
+    SBLDownloadPulsarThemeUpdate(checkResult,
+        ^(NSDictionary<NSString *, id> *result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [downloading dismissViewControllerAnimated:YES completion:^{
+                if (error || ![result[@"ok"] boolValue]) {
+                    UIAlertController *failed = [UIAlertController
+                        alertControllerWithTitle:@"Pulsar Download Failed"
+                                         message:error.localizedDescription ?:
+                                            @"The Pulsar archive could not be imported."
+                                  preferredStyle:UIAlertControllerStyleAlert];
+                    [failed addAction:[UIAlertAction actionWithTitle:@"OK"
+                                                               style:UIAlertActionStyleCancel
+                                                             handler:nil]];
+                    settings_present_controller(failed, strongSelf);
+                    return;
+                }
+
+                settings_mark_tweak_applied(kSettingsSnowBoardLiteEnabled, NO);
+                settings_notify_package_queue_changed_async();
+                [strongSelf reloadSectionOrAll:SectionSnowBoardLite];
+                NSString *revision = [result[@"revision"]
+                    isKindOfClass:NSString.class] ? result[@"revision"] : @"";
+                NSString *shortRevision = revision.length > 8
+                    ? [revision substringToIndex:8] : revision;
+                UIAlertController *ready = [UIAlertController
+                    alertControllerWithTitle:@"Pulsar Update Downloaded"
+                                     message:[NSString stringWithFormat:
+                                        @"Revision %@ is verified, imported, and selected. Apply it now to reconcile changed, new, and removed app icons.",
+                                        shortRevision]
+                              preferredStyle:UIAlertControllerStyleAlert];
+                [ready addAction:[UIAlertAction
+                    actionWithTitle:@"Later"
+                              style:UIAlertActionStyleCancel
+                            handler:nil]];
+                [ready addAction:[UIAlertAction
+                    actionWithTitle:@"Apply Now"
+                              style:UIAlertActionStyleDefault
+                            handler:^(__unused UIAlertAction *action) {
+                    [strongSelf applyPendingPulsarThemeUpdate];
+                }]];
+                settings_present_controller(ready, strongSelf);
+            }];
+        });
+    });
+}
+
+- (void)presentPulsarThemeUpdateCheck
+{
+    UIAlertController *checking = [UIAlertController
+        alertControllerWithTitle:@"Checking Pulsar…"
+                         message:@"Looking for /pulsar.theme.zip in the kslop repo."
+                  preferredStyle:UIAlertControllerStyleAlert];
+    UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc]
+        initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    spinner.translatesAutoresizingMaskIntoConstraints = NO;
+    [spinner startAnimating];
+    [checking.view addSubview:spinner];
+    [NSLayoutConstraint activateConstraints:@[
+        [spinner.centerXAnchor constraintEqualToAnchor:checking.view.centerXAnchor],
+        [spinner.bottomAnchor constraintEqualToAnchor:checking.view.bottomAnchor
+                                              constant:-18.0],
+    ]];
+    settings_present_controller(checking, self);
+
+    __weak typeof(self) weakSelf = self;
+    SBLCheckForPulsarThemeUpdate(
+        ^(NSDictionary<NSString *, id> *result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [checking dismissViewControllerAnimated:YES completion:^{
+                if (error || ![result[@"ok"] boolValue]) {
+                    UIAlertController *failed = [UIAlertController
+                        alertControllerWithTitle:@"Pulsar Check Failed"
+                                         message:error.localizedDescription ?:
+                                            @"The Pulsar update metadata was invalid."
+                                  preferredStyle:UIAlertControllerStyleAlert];
+                    [failed addAction:[UIAlertAction actionWithTitle:@"OK"
+                                                               style:UIAlertActionStyleCancel
+                                                             handler:nil]];
+                    settings_present_controller(failed, strongSelf);
+                    return;
+                }
+
+                if (![result[@"updateAvailable"] boolValue]) {
+                    NSString *revision = result[@"revision"] ?: @"";
+                    NSString *shortRevision = revision.length > 8
+                        ? [revision substringToIndex:8] : revision;
+                    UIAlertController *current = [UIAlertController
+                        alertControllerWithTitle:@"Pulsar Is Up to Date"
+                                         message:[NSString stringWithFormat:
+                                            @"Installed revision %@ matches the repo.",
+                                            shortRevision]
+                                  preferredStyle:UIAlertControllerStyleAlert];
+                    [current addAction:[UIAlertAction actionWithTitle:@"OK"
+                                                                style:UIAlertActionStyleCancel
+                                                              handler:nil]];
+                    settings_present_controller(current, strongSelf);
+                    return;
+                }
+
+                NSString *installed = [result[@"installedRevision"]
+                    isKindOfClass:NSString.class]
+                    ? result[@"installedRevision"] : @"";
+                NSString *revision = result[@"revision"] ?: @"";
+                NSString *shortInstalled = installed.length > 8
+                    ? [installed substringToIndex:8] : installed;
+                NSString *shortRevision = revision.length > 8
+                    ? [revision substringToIndex:8] : revision;
+                NSString *size = [NSByteCountFormatter
+                    stringFromByteCount:[result[@"archiveBytes"] longLongValue]
+                              countStyle:NSByteCountFormatterCountStyleFile];
+                NSString *message = installed.length > 0
+                    ? [NSString stringWithFormat:
+                        @"Installed: %@\nAvailable: %@\nArchive: %@\n\nDownloading only stages and selects the theme. Applying remains a separate action.",
+                        shortInstalled, shortRevision, size]
+                    : [NSString stringWithFormat:
+                        @"Pulsar %@ is available (%@). Downloading only stages and selects the theme. Applying remains a separate action.",
+                        shortRevision, size];
+                UIAlertController *available = [UIAlertController
+                    alertControllerWithTitle:installed.length > 0
+                        ? @"Pulsar Update Available" : @"Pulsar Available"
+                                     message:message
+                              preferredStyle:UIAlertControllerStyleAlert];
+                [available addAction:[UIAlertAction actionWithTitle:@"Cancel"
+                                                              style:UIAlertActionStyleCancel
+                                                            handler:nil]];
+                [available addAction:[UIAlertAction
+                    actionWithTitle:@"Download"
+                              style:UIAlertActionStyleDefault
+                            handler:^(__unused UIAlertAction *action) {
+                    [strongSelf downloadPulsarThemeUpdateFromCheckResult:result];
+                }]];
+                settings_present_controller(available, strongSelf);
+            }];
+        });
+    });
 }
 
 - (void)presentSnowBoardLiteFolderImporter
@@ -22493,6 +23608,41 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
     return nil;
 }
 
+- (Package *)cylinderRemadePackage
+{
+    for (Package *package in [PackageCatalog allPackagesIncludingExperimental]) {
+        if ([package.identifier isEqualToString:@"com.darksword.cylinder-remade"]) {
+            return package;
+        }
+    }
+    return nil;
+}
+
+- (BOOL)queueCylinderRemadeApply
+{
+    Package *package = [self cylinderRemadePackage];
+    if (!package) {
+        [self presentQueueAdmissionError:
+            @"Cylinder Remade is missing from the package catalog."];
+        return NO;
+    }
+    NSString *reason = nil;
+    PackageQueue *queue = [PackageQueue sharedQueue];
+    if (![queue queueIntent:PackageQueueIntentInstall
+                  forPackage:package
+                      reason:&reason]) {
+        [self presentQueueAdmissionError:reason];
+        return NO;
+    }
+    if ([queue intentForPackage:package] != PackageQueueIntentInstall) {
+        [self presentQueueAdmissionError:
+            @"Cylinder Remade could not be written to the durable queue."];
+        return NO;
+    }
+    log_user("[QUEUE] Staged Cylinder Remade effect apply.\n");
+    return YES;
+}
+
 - (BOOL)queueFontChangerIntent:(PackageQueueIntent)intent
 {
     Package *package = [self fontChangerPackage];
@@ -22570,6 +23720,57 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
             [[UINavigationController alloc] initWithRootViewController:picker];
         [self presentViewController:navigation animated:YES completion:nil];
     }
+}
+
+- (void)presentCylinderEffectPicker
+{
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    CNDCylinderEffect selected = settings_cylinder_effect_from_defaults(d);
+    UIAlertController *sheet =
+        [UIAlertController alertControllerWithTitle:@"Cylinder Remade Effect"
+                                            message:@"Choosing an effect queues Cylinder Remade for Apply. The current timeline remains active until you run the queue."
+                                     preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    for (CNDCylinderEffect effect = 0;
+         effect < CNDCylinderEffectCount;
+         effect = (CNDCylinderEffect)(effect + 1)) {
+        NSString *name = [NSString stringWithUTF8String:
+            cnd_cylinder_effect_display_name(effect)];
+        if (effect == selected) name = [name stringByAppendingString:@" ✓"];
+        [sheet addAction:[UIAlertAction actionWithTitle:name
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction *action) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            NSString *previousIdentifier =
+                [defaults stringForKey:kSettingsCylinderRemadeEffect];
+            NSString *identifier = [NSString stringWithUTF8String:
+                cnd_cylinder_effect_identifier(effect)];
+            if ([identifier isEqualToString:previousIdentifier] ||
+                (!previousIdentifier && effect == CNDCylinderEffectCubeInside)) {
+                return;
+            }
+            [defaults setObject:identifier forKey:kSettingsCylinderRemadeEffect];
+            [defaults synchronize];
+            if (![strongSelf queueCylinderRemadeApply]) {
+                if (previousIdentifier) {
+                    [defaults setObject:previousIdentifier
+                                 forKey:kSettingsCylinderRemadeEffect];
+                } else {
+                    [defaults removeObjectForKey:kSettingsCylinderRemadeEffect];
+                }
+                [defaults synchronize];
+            }
+            [strongSelf reloadSectionOrAll:SectionCylinderRemade];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel"
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    sheet.popoverPresentationController.sourceView = self.view;
+    sheet.popoverPresentationController.sourceRect = self.view.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)presentNSBarPositionPicker
@@ -24737,6 +25938,10 @@ void cyanide_present_contact(UIViewController *host)
         settings_apply_snowboard_automatic_repair_enabled(sender.isOn);
         return;
     }
+    if ([key isEqualToString:kSettingsFixerUpper]) {
+        settings_apply_snowboard_fixer_upper_enabled(sender.isOn);
+        return;
+    }
     if ([key isEqualToString:
             kSettingsSnowBoardRemixInstallConsumerMappings]) {
         // Icon Fixes are consumed by base SnowBoard Apply. Also refresh legacy
@@ -24770,6 +25975,11 @@ void cyanide_present_contact(UIViewController *host)
                     setBool:sender.isOn forKey:key];
                 [self presentQueueAdmissionError:reason];
             }
+        }
+        settings_reconcile_snowboard_automatic_repair_lifetime();
+        if (sender.isOn) {
+            settings_schedule_snowboard_fixer_upper_audit(
+                @"Icon Fixes enabled");
         }
         return;
     }
@@ -26688,6 +27898,82 @@ void cyanide_present_contact(UIViewController *host)
         return;
     }
 
+    if (indexPath.section == SectionDynamic120) {
+        NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
+        if (![row[@"action"] isEqualToString:@"dynamic120-restore"]) return;
+
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        [d setBool:NO forKey:kSettingsDynamic120Enabled];
+        [d synchronize];
+        settings_mark_tweak_applied(kSettingsDynamic120Enabled, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) {
+            dynamic120_forget_remote_state();
+            log_user("[DYNAMIC120] Disabled without a live SpringBoard "
+                     "session. Respring restores any untracked assertion.\n");
+            [self reloadSectionOrAll:SectionDynamic120];
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            bool ok = false;
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() ||
+                    !g_springboard_rc_ready) return;
+                ok = dynamic120_stop_in_session();
+            }
+            log_user("%s Dynamic 120 Hz restore %s.\n",
+                     ok ? "[OK]" : "[WARN]",
+                     ok ? "completed" :
+                          "was incomplete; respring restores stock");
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self reloadSectionOrAll:SectionDynamic120];
+            });
+        });
+        return;
+    }
+
+    if (indexPath.section == SectionCylinderRemade) {
+        NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
+        NSString *action = row[@"action"];
+        if ([action isEqualToString:@"cylinder-choose-effect"]) {
+            [self presentCylinderEffectPicker];
+            return;
+        }
+        if (![action isEqualToString:@"cylinder-restore"]) return;
+
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+        [d setBool:NO forKey:kSettingsCylinderRemadeEnabled];
+        [d synchronize];
+        settings_mark_tweak_applied(kSettingsCylinderRemadeEnabled, NO);
+        settings_request_cylinder_stop();
+        settings_reconcile_snowboard_automatic_repair_lifetime();
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) {
+            cylinderremade_forget_remote_state();
+            log_user("[CYLINDER] Disabled without a live SpringBoard session. Respring restores any untracked animations.\n");
+            [self reloadSectionOrAll:SectionCylinderRemade];
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            uint64_t deadline = settings_now_us() + 2000000ULL;
+            while (g_cylinder_live_running && settings_now_us() < deadline) {
+                usleep(20000);
+            }
+            bool ok = false;
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                ok = cylinderremade_stop_in_session();
+            }
+            log_user("%s Cylinder Remade restore %s.\n",
+                     ok ? "[OK]" : "[WARN]",
+                     ok ? "completed" : "was incomplete; respring restores stock");
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self reloadSectionOrAll:SectionCylinderRemade];
+            });
+        });
+        return;
+    }
+
     if (indexPath.section == SectionNSBar) {
         NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
         if ([row[@"action"] isEqualToString:@"nsbar-position"]) {
@@ -26740,7 +28026,11 @@ void cyanide_present_contact(UIViewController *host)
         NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
         if (![row[@"kind"] isEqualToString:@"button"]) return;
         NSString *action = row[@"action"];
-        if ([action isEqualToString:@"sbl-queue-apply"]) {
+        if ([action isEqualToString:@"sbl-pulsar-check"]) {
+            [self presentPulsarThemeUpdateCheck];
+        } else if ([action isEqualToString:@"sbl-pulsar-apply"]) {
+            [self applyPendingPulsarThemeUpdate];
+        } else if ([action isEqualToString:@"sbl-queue-apply"]) {
             NSString *themeIdentifier = [NSUserDefaults.standardUserDefaults
                 stringForKey:kSettingsSnowBoardRemixSelectedThemeID];
             if (themeIdentifier.length == 0) {
@@ -26757,7 +28047,8 @@ void cyanide_present_contact(UIViewController *host)
             [self presentActivityLogWithCompletion:^{
                 settings_run_snowboard_remix_operation(
                     @"Manual Icon Fix", YES, ^{
-                    return [CNDSnowBoardRemix applyIconFixes];
+                    return [CNDSnowBoardRemix
+                        applyIconFixesIndependently];
                 });
             }];
         } else if ([action isEqualToString:@"sbl-update-repair"]) {

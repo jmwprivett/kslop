@@ -7,6 +7,7 @@
 #import "PackageQueue.h"
 #import "CNDTransientAppliedState.h"
 #import "../SettingsViewController.h"
+#import "../tweaks/CNDCCThemingFileBacking.h"
 #import "../PatreonAuth.h"
 #import "../LogTextView.h"
 
@@ -98,6 +99,8 @@ void PackageSetIdentifierFavorite(NSString *identifier, BOOL favorite)
         _enabledKey       = [enabledKey copy];
         _isNew            = isNew;
         _settingsSection  = NSIntegerMax;
+        NSAssert(kind != PackageInstallKindToggle || enabledKey.length > 0,
+                 @"Toggle packages must declare an enabledKey so active state can be verified.");
     }
     return self;
 }
@@ -129,11 +132,13 @@ void PackageSetIdentifierFavorite(NSString *identifier, BOOL favorite)
 {
     if (self.kind != PackageInstallKindToggle || !self.enabledKey) return NO;
     if (self.isInstallDisabled) return NO;
-    if ([self.identifier isEqualToString:@"com.darksword.sbcustomizer"]) {
-        // SBCustomizer is a one-shot mutation of the current SpringBoard
-        // process. Its enabled preference stores configuration/installed state,
-        // not consent to run again after every respring or reboot. Only an
-        // explicit PackageQueue transaction may put it back in the queue.
+    if ([self.identifier isEqualToString:@"com.darksword.sbcustomizer"] ||
+        [self.identifier isEqualToString:@"com.darksword.dynamic120"]) {
+        // These are one-shot mutations of the current SpringBoard process. A
+        // prepared or observed process boundary disables them, and only an
+        // explicit PackageQueue transaction may put either one back in the
+        // queue for the replacement SpringBoard. Never synthesize an install
+        // merely because an older build left its enable preference set.
         return NO;
     }
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
@@ -151,21 +156,84 @@ void PackageSetIdentifierFavorite(NSString *identifier, BOOL favorite)
     return NO;
 }
 
+- (PackageActiveStateStrategy)activeStateStrategy
+{
+    switch (self.kind) {
+        case PackageInstallKindToggle:
+            if ([self.identifier isEqualToString:
+                    @"com.darksword.sbcustomizer"]) {
+                return PackageActiveStateStrategyTransientEpochMarker;
+            }
+            return PackageActiveStateStrategyRuntimeAppliedMarker;
+        case PackageInstallKindFontChanger:
+            return PackageActiveStateStrategyTransientEpochMarker;
+        case PackageInstallKindControlCenterTheming:
+            return PackageActiveStateStrategyLiveReadback;
+        case PackageInstallKindDirectTool:
+            return [self.identifier isEqualToString:
+                @"com.darksword.snowboardlite"]
+                ? PackageActiveStateStrategyTransientEpochMarker
+                : PackageActiveStateStrategyUnavailable;
+        case PackageInstallKindOTA:
+        case PackageInstallKindNanoRegistry:
+        case PackageInstallKindCallRecordingSound:
+        case PackageInstallKindHideHomeBar:
+        case PackageInstallKindLockscreenGlyphs:
+            return PackageActiveStateStrategyUnavailable;
+    }
+    return PackageActiveStateStrategyUnavailable;
+}
+
+- (PackageActiveState)activeState
+{
+    switch (self.activeStateStrategy) {
+        case PackageActiveStateStrategyRuntimeAppliedMarker:
+            if (settings_tweak_is_applied(self.enabledKey)) {
+                return PackageActiveStateActive;
+            }
+            // An enabled default without a successful current-runtime marker
+            // is intent, not proof of either active or inactive state.
+            return self.isInstalled
+                ? PackageActiveStateUnknown : PackageActiveStateInactive;
+
+        case PackageActiveStateStrategyTransientEpochMarker:
+        {
+            NSString *stateKey = nil;
+            if (self.kind == PackageInstallKindFontChanger) {
+                stateKey = CNDTransientAppliedStateFontChanger;
+            } else if ([self.identifier isEqualToString:
+                           @"com.darksword.sbcustomizer"]) {
+                stateKey = CNDTransientAppliedStateSBCustomizer;
+            } else {
+                stateKey = CNDTransientAppliedStateSnowBoardRemix;
+            }
+            return CNDTransientAppliedStateIsActive(stateKey)
+                ? PackageActiveStateActive : PackageActiveStateInactive;
+        }
+
+        case PackageActiveStateStrategyLiveReadback:
+        {
+            CNDCCThemingFileBackingLiveState live =
+                CNDCCThemingFileBackingLiveStateNow();
+            if (live == CNDCCThemingFileBackingLiveStateApplied) {
+                return PackageActiveStateActive;
+            }
+            if (live == CNDCCThemingFileBackingLiveStateStock) {
+                return PackageActiveStateInactive;
+            }
+            return live == CNDCCThemingFileBackingLiveStatePartial
+                ? PackageActiveStatePartial : PackageActiveStateUnknown;
+        }
+
+        case PackageActiveStateStrategyUnavailable:
+            return PackageActiveStateUnavailable;
+    }
+    return PackageActiveStateUnavailable;
+}
+
 - (BOOL)isAppliedForCurrentSystemEpoch
 {
-    if ([self.identifier isEqualToString:@"com.darksword.snowboardlite"]) {
-        return CNDTransientAppliedStateIsActive(
-            CNDTransientAppliedStateSnowBoardRemix);
-    }
-    if (self.kind == PackageInstallKindFontChanger) {
-        return CNDTransientAppliedStateIsActive(
-            CNDTransientAppliedStateFontChanger);
-    }
-    if ([self.identifier isEqualToString:@"com.darksword.sbcustomizer"]) {
-        return CNDTransientAppliedStateIsActive(
-            CNDTransientAppliedStateSBCustomizer);
-    }
-    return NO;
+    return self.activeState == PackageActiveStateActive;
 }
 
 - (void)install   { [[PackageQueue sharedQueue] toggleForPackage:self]; }

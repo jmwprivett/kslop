@@ -21978,6 +21978,212 @@ themer_inspect_springboard_app_library_miniature_pipeline_in_session(void)
 }
 
 NSDictionary<NSString *, id> *
+themer_sync_springboard_app_library_flat_policy_in_session(void)
+{
+    if (!remote_call_current_success()) {
+        return @{
+            @"ok": @NO,
+            @"stage": @"transport",
+            @"message": @"The SpringBoard RemoteCall transport was not healthy.",
+            @"configurationCallCount": @0,
+            @"processLifecycleMutationCount": @0,
+            @"sharedCacheWriteCount": @0,
+        };
+    }
+
+    /* The old miniature refresh is intentionally not reused here. Physical
+     * tracing showed that the transparent-plate decision is a live
+     * presentation policy, not an SBFolderIconImageCache composite. Re-run
+     * only SpringBoardHome's bounded manager-to-library configuration path. */
+    uint32_t previousSettleUS = r_settle_us(0);
+    enum {
+        ROOT_CAP = 24,
+        LIBRARY_CONTROLLER_CAP = 2,
+    };
+    uint64_t roots[ROOT_CAP] = {0};
+    uint64_t libraryControllers[LIBRARY_CONTROLLER_CAP] = {0};
+    BOOL controllerBefore[LIBRARY_CONTROLLER_CAP] = {NO};
+    BOOL controllerAfter[LIBRARY_CONTROLLER_CAP] = {NO};
+    int rootCount = themer_collect_model_lookup_roots(roots, ROOT_CAP);
+    int iconManagerCount = 0;
+    int libraryControllerCount = 0;
+    uint64_t iconManager = 0;
+    char iconManagerClass[96] = {0};
+    BOOL preflightOK = remote_call_current_success();
+    NSString *failure = nil;
+
+    for (int index = 0;
+         index < rootCount && remote_call_current_success(); index++) {
+        char rootClass[96] = {0};
+        themer_read_class_name(roots[index], rootClass, sizeof(rootClass));
+        if (strcmp(rootClass, "SBHIconManager") != 0) continue;
+        iconManagerCount++;
+        if (!iconManager) {
+            iconManager = roots[index];
+            snprintf(iconManagerClass, sizeof(iconManagerClass), "%s",
+                     rootClass);
+        }
+    }
+
+    if (iconManagerCount != 1 || !r_is_objc_ptr(iconManager)) {
+        preflightOK = NO;
+        failure = @"The bounded lookup did not resolve exactly one SBHIconManager.";
+    }
+    if (preflightOK &&
+        (!themer_springboard_method_encoding_is(
+             iconManager, "prefersFlatImageLayers", "B16@0:8") ||
+         !themer_springboard_method_encoding_is(
+             iconManager, "configureLibraryViewController:",
+             "v24@0:8@16"))) {
+        preflightOK = NO;
+        failure = @"The exact SpringBoardHome flat-policy configuration ABI was unavailable.";
+    }
+
+    BOOL desiredFlatPolicy = NO;
+    if (preflightOK) {
+        desiredFlatPolicy = (r_msg2_main(
+            iconManager, "prefersFlatImageLayers", 0, 0, 0, 0) & 0xff) != 0;
+    }
+
+    if (preflightOK) {
+        const char *librarySelectors[] = {
+            "trailingLibraryViewController",
+            "overlayLibraryViewController",
+        };
+        for (size_t index = 0;
+             index < sizeof(librarySelectors) / sizeof(librarySelectors[0]) &&
+             remote_call_current_success(); index++) {
+            if (!themer_springboard_method_encoding_is(
+                    iconManager, librarySelectors[index], "@16@0:8")) {
+                continue;
+            }
+            uint64_t controller = r_msg2_main(
+                iconManager, librarySelectors[index], 0, 0, 0, 0);
+            if (!r_is_objc_ptr(controller)) continue;
+            int beforeCount = libraryControllerCount;
+            themer_add_unique(libraryControllers,
+                              &libraryControllerCount,
+                              LIBRARY_CONTROLLER_CAP, controller);
+            if (libraryControllerCount == beforeCount) continue;
+
+            char controllerClass[96] = {0};
+            themer_read_class_name(controller, controllerClass,
+                                   sizeof(controllerClass));
+            BOOL exactControllerABI =
+                !strcmp(controllerClass, "SBLibraryViewController") &&
+                themer_springboard_method_encoding_is(
+                    controller, "prefersFlatImageLayers", "B16@0:8") &&
+                themer_springboard_method_encoding_is(
+                    controller, "setPrefersFlatImageLayers:",
+                    "v20@0:8B16");
+            if (!exactControllerABI) {
+                preflightOK = NO;
+                failure = @"An App Library controller did not match the exact flat-policy ABI.";
+                break;
+            }
+            controllerBefore[beforeCount] = (r_msg2_main(
+                controller, "prefersFlatImageLayers", 0, 0, 0, 0) & 0xff) != 0;
+        }
+    }
+
+    preflightOK = preflightOK && remote_call_current_success() &&
+        libraryControllerCount > 0;
+    if (!preflightOK && !failure) {
+        failure = @"No bounded live App Library controller was available.";
+    }
+
+    int configurationCallCount = 0;
+    int alreadyMatchingControllerCount = 0;
+    int changedControllerCount = 0;
+    int verifiedControllerCount = 0;
+    if (preflightOK) {
+        for (int index = 0;
+             index < libraryControllerCount &&
+             remote_call_current_success(); index++) {
+            if (controllerBefore[index] == desiredFlatPolicy) {
+                controllerAfter[index] = controllerBefore[index];
+                alreadyMatchingControllerCount++;
+                verifiedControllerCount++;
+                continue;
+            }
+            r_msg2_main(iconManager, "configureLibraryViewController:",
+                        libraryControllers[index], 0, 0, 0);
+            if (!remote_call_current_success()) break;
+            configurationCallCount++;
+            controllerAfter[index] = (r_msg2_main(
+                libraryControllers[index], "prefersFlatImageLayers",
+                0, 0, 0, 0) & 0xff) != 0;
+            if (controllerBefore[index] != controllerAfter[index]) {
+                changedControllerCount++;
+            }
+            if (controllerAfter[index] == desiredFlatPolicy) {
+                verifiedControllerCount++;
+            }
+        }
+    }
+
+    BOOL remoteOK = remote_call_current_success();
+    BOOL ok = preflightOK && remoteOK &&
+        configurationCallCount + alreadyMatchingControllerCount ==
+            libraryControllerCount &&
+        verifiedControllerCount == libraryControllerCount;
+    printf("[SBR_LIBRARY_FLAT_POLICY] result=%s manager=0x%llx/%s "
+           "manager-count=%d desired=%d controllers=%d already=%d configured=%d "
+           "changed=%d verified=%d view-tree-walk=0 cache-purge=0 "
+           "relayout=0 objc-method-mutation=0 lifecycle=0 "
+           "shared-cache-write=0\n",
+           ok ? "complete" : "incomplete",
+           (unsigned long long)iconManager,
+           iconManagerClass[0] ? iconManagerClass : "-",
+           iconManagerCount, desiredFlatPolicy ? 1 : 0,
+           libraryControllerCount, alreadyMatchingControllerCount,
+           configurationCallCount,
+           changedControllerCount, verifiedControllerCount);
+    (void)r_settle_us(previousSettleUS);
+
+    NSMutableArray<NSNumber *> *beforeValues =
+        [NSMutableArray arrayWithCapacity:libraryControllerCount];
+    NSMutableArray<NSNumber *> *afterValues =
+        [NSMutableArray arrayWithCapacity:libraryControllerCount];
+    for (int index = 0; index < libraryControllerCount; index++) {
+        [beforeValues addObject:@(controllerBefore[index])];
+        [afterValues addObject:@(controllerAfter[index])];
+    }
+
+    return @{
+        @"ok": @(ok),
+        @"stage": ok ? @"app-library-flat-policy-synced" :
+            (preflightOK ? @"app-library-flat-policy-sync" : @"preflight"),
+        @"message": ok
+            ? (changedControllerCount > 0
+                ? @"SpringBoard's stock App Library flat-image policy was propagated to the live category controller without a restart; inspect the existing category folders manually."
+                : @"The live App Library category controller already held SpringBoard's current flat-image policy; no controller-state transition was observed, so appearance still requires manual inspection.")
+            : (failure ?: @"The live App Library flat-image policy did not synchronize."),
+        @"evidenceClass": @"implemented",
+        @"appearanceEvidenceClass": @"manual-inspection-required",
+        @"iconManagerPointer": @(iconManager),
+        @"iconManagerCount": @(iconManagerCount),
+        @"desiredFlatPolicy": @(desiredFlatPolicy),
+        @"libraryControllerCount": @(libraryControllerCount),
+        @"controllerPolicyBefore": beforeValues,
+        @"controllerPolicyAfter": afterValues,
+        @"alreadyMatchingControllerCount":
+            @(alreadyMatchingControllerCount),
+        @"configurationCallCount": @(configurationCallCount),
+        @"changedControllerCount": @(changedControllerCount),
+        @"verifiedControllerCount": @(verifiedControllerCount),
+        @"viewTreeWalkIssued": @NO,
+        @"cachePurgeIssued": @NO,
+        @"iconReloadIssued": @NO,
+        @"relayoutIssued": @NO,
+        @"objectiveCMethodMutationCount": @0,
+        @"processLifecycleMutationCount": @0,
+        @"sharedCacheWriteCount": @0,
+        @"remoteOK": @(remoteOK),
+    };
+}
+
+NSDictionary<NSString *, id> *
 themer_refresh_springboard_app_library_miniatures_in_session(void)
 {
     if (!remote_call_current_success()) {

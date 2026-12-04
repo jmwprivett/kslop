@@ -2985,6 +2985,153 @@ CNDIconServicesConsumerHookRefreshSpringBoardForPID(pid_t pid)
 }
 
 NSDictionary<NSString *, id> *
+CNDIconServicesConsumerHookSyncAppLibraryFlatPolicyForPID(pid_t pid)
+{
+    if (pid <= 1) {
+        return @{
+            @"ok": @NO, @"stage": @"process-identity",
+            @"message": @"A valid SpringBoard PID is required.",
+            @"process": @"SpringBoard",
+            @"expectedPID": @(pid),
+            @"remoteCallUsed": @NO,
+            @"processLifecycleMutationCount": @0,
+            @"sharedCacheWriteCount": @0,
+        };
+    }
+    if (!kexploit_krw_ready()) {
+        return @{
+            @"ok": @NO, @"stage": @"krw-unavailable",
+            @"message": @"Validated kernel read/write is required to open the bounded SpringBoard policy-sync session.",
+            @"process": @"SpringBoard",
+            @"expectedPID": @(pid),
+            @"remoteCallUsed": @NO,
+            @"processLifecycleMutationCount": @0,
+            @"sharedCacheWriteCount": @0,
+        };
+    }
+
+    BOOL usesLabRemoteCall = remote_call_lab_backend_opted_in();
+    uint64_t expectedProc = 0;
+    uint64_t expectedTask = 0;
+    BOOL initialIdentityValid = NO;
+    if (usesLabRemoteCall) {
+        pid_t livePID = 0;
+        initialIdentityValid =
+            cnd_lab_resolve_process_pid("SpringBoard", &livePID) == 0 &&
+            livePID == pid;
+    } else {
+        expectedProc = proc_find(pid);
+        expectedTask = expectedProc ? proc_task(expectedProc) : 0;
+        const char *kernelName = expectedProc
+            ? proc_get_p_name(expectedProc) : NULL;
+        initialIdentityValid = is_kaddr_valid(expectedProc) &&
+            is_kaddr_valid(expectedTask) && kernelName &&
+            strcmp(kernelName, "SpringBoard") == 0;
+    }
+    if (!initialIdentityValid) {
+        return @{
+            @"ok": @NO, @"stage": @"process-identity",
+            @"message": @"The exact SpringBoard PID is no longer live.",
+            @"process": @"SpringBoard",
+            @"expectedPID": @(pid),
+            @"remoteCallUsed": @NO,
+            @"processLifecycleMutationCount": @0,
+            @"sharedCacheWriteCount": @0,
+        };
+    }
+
+    if (!usesLabRemoteCall) g_RC_targetProcOverride = expectedProc;
+    RemoteCallSession *session = [[RemoteCallSession alloc]
+        initWithProcess:@"SpringBoard"
+        useMigFilterBypass:NO
+        firstExceptionTimeoutMS:10000];
+    g_RC_targetProcOverride = 0;
+    if (!session) {
+        return @{
+            @"ok": @NO, @"stage": @"springboard-session",
+            @"message": @"SpringBoard could not open the bounded App Library flat-policy session.",
+            @"process": @"SpringBoard",
+            @"expectedPID": @(pid),
+            @"remoteCallUsed": @YES,
+            @"processLifecycleMutationCount": @0,
+            @"sharedCacheWriteCount": @0,
+        };
+    }
+
+    BOOL identityBound = usesLabRemoteCall
+        ? session.pid == pid
+        : (session.pid == pid && session.taskAddr == expectedTask &&
+           proc_find(pid) == expectedProc &&
+           proc_task(expectedProc) == expectedTask);
+    __block NSDictionary<NSString *, id> *sync = nil;
+    __block BOOL remoteOK = NO;
+    NSString *exceptionText = nil;
+    if (identityBound) {
+        @try {
+            remote_call_with_session(session, ^{
+                sync =
+                    themer_sync_springboard_app_library_flat_policy_in_session();
+                remoteOK = remote_call_current_success();
+            });
+        } @catch (NSException *exception) {
+            exceptionText = [NSString stringWithFormat:@"%@:%@",
+                exception.name ?: @"exception",
+                exception.reason ?: @"unknown"];
+            remoteOK = NO;
+        }
+    }
+
+    if ([session hasLocalState] && ![session hasInFlightSyntheticCall]) {
+        (void)[session destroyRemoteCall];
+    }
+    BOOL teardownDeferred = NO;
+    if ([session hasInFlightSyntheticCall]) {
+        teardownDeferred = [session deferTeardownForInFlightSyntheticCall];
+    }
+    BOOL closed = ![session hasLocalState];
+    BOOL finalIdentityStable = NO;
+    if (usesLabRemoteCall) {
+        pid_t livePID = 0;
+        finalIdentityStable =
+            cnd_lab_resolve_process_pid("SpringBoard", &livePID) == 0 &&
+            livePID == pid;
+    } else {
+        finalIdentityStable = proc_find(pid) == expectedProc &&
+            proc_task(expectedProc) == expectedTask;
+    }
+
+    BOOL ok = identityBound && remoteOK && [sync[@"ok"] boolValue] &&
+        closed && !teardownDeferred && finalIdentityStable;
+    NSMutableDictionary<NSString *, id> *result =
+        [NSMutableDictionary dictionaryWithDictionary:sync ?: @{}];
+    result[@"ok"] = @(ok);
+    result[@"stage"] = ok ? @"app-library-flat-policy-synced" :
+        (sync[@"stage"] ?: @"app-library-flat-policy-sync");
+    result[@"message"] = ok
+        ? (sync[@"message"] ?:
+            @"The live App Library flat-image policy synchronized.")
+        : (sync[@"message"] ?:
+            @"The live App Library flat-image policy did not synchronize safely.");
+    result[@"process"] = @"SpringBoard";
+    result[@"expectedPID"] = @(pid);
+    result[@"identityBound"] = @(identityBound);
+    result[@"finalIdentityStable"] = @(finalIdentityStable);
+    result[@"remoteOK"] = @(remoteOK);
+    result[@"closed"] = @(closed);
+    result[@"teardownDeferred"] = @(teardownDeferred);
+    result[@"exception"] = exceptionText ?: @"";
+    result[@"remoteCallUsed"] = @YES;
+    result[@"viewTreeWalkIssued"] = sync[@"viewTreeWalkIssued"] ?: @NO;
+    result[@"cachePurgeIssued"] = sync[@"cachePurgeIssued"] ?: @NO;
+    result[@"relayoutIssued"] = sync[@"relayoutIssued"] ?: @NO;
+    result[@"objectiveCMethodMutationCount"] =
+        sync[@"objectiveCMethodMutationCount"] ?: @0;
+    result[@"processLifecycleMutationCount"] = @0;
+    result[@"sharedCacheWriteCount"] = @0;
+    return result;
+}
+
+NSDictionary<NSString *, id> *
 CNDIconServicesConsumerHookRefreshAppLibraryMiniaturesForPID(pid_t pid)
 {
     if (pid <= 1) {

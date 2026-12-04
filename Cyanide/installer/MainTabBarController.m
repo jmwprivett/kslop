@@ -7,14 +7,75 @@
 #import "QueuePopupBar.h"
 #import "QueueReviewViewController.h"
 #import "PackageQueue.h"
+#import "DSKeepAlive.h"
 
 static const CGFloat kPopupHeight  = 56.0;
 static const CGFloat kPopupGap     = 8.0;
 static const CGFloat kPopupPadding = 2.0;
+static const CGFloat kKeepAliveBannerHeight = 22.0;
+
+@interface CNDKeepAliveStatusBanner : UIView
+@property (nonatomic, strong) UILabel *statusLabel;
+- (void)refresh;
+@end
+
+@implementation CNDKeepAliveStatusBanner
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+
+    self.userInteractionEnabled = NO;
+    self.accessibilityTraits = UIAccessibilityTraitStaticText;
+
+    _statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _statusLabel.font = [UIFont monospacedSystemFontOfSize:10.0
+                                                   weight:UIFontWeightSemibold];
+    _statusLabel.textAlignment = NSTextAlignmentCenter;
+    _statusLabel.textColor = UIColor.whiteColor;
+    _statusLabel.adjustsFontForContentSizeCategory = YES;
+    [self addSubview:_statusLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [_statusLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor
+                                                   constant:8.0],
+        [_statusLabel.trailingAnchor constraintEqualToAnchor:self.trailingAnchor
+                                                    constant:-8.0],
+        [_statusLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+    ]];
+    [self refresh];
+    return self;
+}
+
+- (void)refresh
+{
+    BOOL running = ds_keepalive_is_running();
+    BOOL recovering = ds_keepalive_is_recovering();
+    BOOL enabled = ds_keepalive_is_enabled();
+    self.hidden = !enabled;
+    self.accessibilityElementsHidden = !enabled;
+    if (!enabled) return;
+
+    if (running && !recovering) {
+        self.statusLabel.text = @"●  KEEP ALIVE RUNNING";
+        self.backgroundColor = [UIColor systemGreenColor];
+        self.accessibilityLabel = @"Keep Alive running";
+    } else {
+        self.statusLabel.text = @"●  KEEP ALIVE RECOVERING";
+        self.backgroundColor = [UIColor systemOrangeColor];
+        self.accessibilityLabel = @"Keep Alive recovering";
+    }
+    self.statusLabel.textColor = UIColor.whiteColor;
+}
+
+@end
 
 @interface MainTabBarController ()
 @property (nonatomic, strong) QueuePopupBar *popupBar;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *popupBarConstraints;
+@property (nonatomic, strong) CNDKeepAliveStatusBanner *keepAliveStatusBanner;
+@property (nonatomic, assign) BOOL queueActivityPresentationVisible;
 @end
 
 @implementation MainTabBarController
@@ -29,11 +90,34 @@ static const CGFloat kPopupPadding = 2.0;
     self.popupBar.onTap = ^{ [weakSelf showQueueReview]; };
     [self.view addSubview:self.popupBar];
 
+    self.keepAliveStatusBanner =
+        [[CNDKeepAliveStatusBanner alloc] initWithFrame:CGRectZero];
+    self.keepAliveStatusBanner.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.keepAliveStatusBanner];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.keepAliveStatusBanner.leadingAnchor
+            constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.keepAliveStatusBanner.trailingAnchor
+            constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.keepAliveStatusBanner.topAnchor
+            constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [self.keepAliveStatusBanner.heightAnchor
+            constraintEqualToConstant:kKeepAliveBannerHeight],
+    ]];
+
     [self installPopupBarConstraintsIfReady];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(queueDidChange:)
                                                  name:PackageQueueDidChangeNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(keepAliveDidChange:)
+                                                 name:DSKeepAliveStateDidChangeNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(keepAliveDidChange:)
+                                                 name:UIApplicationDidBecomeActiveNotification
                                                object:nil];
 }
 
@@ -41,6 +125,7 @@ static const CGFloat kPopupPadding = 2.0;
 {
     [super viewDidLayoutSubviews];
     [self installPopupBarConstraintsIfReady];
+    [self.view bringSubviewToFront:self.keepAliveStatusBanner];
 }
 
 - (void)dealloc
@@ -80,6 +165,7 @@ static const CGFloat kPopupPadding = 2.0;
 {
     [super viewWillAppear:animated];
     [self.popupBar refreshFromQueueAnimated:NO];
+    [self.keepAliveStatusBanner refresh];
     [self refreshChildInsetsAnimated:NO];
 }
 
@@ -96,10 +182,21 @@ static const CGFloat kPopupPadding = 2.0;
     [self refreshChildInsetsAnimated:YES];
 }
 
+- (void)keepAliveDidChange:(NSNotification *)note
+{
+    (void)note;
+    [self.keepAliveStatusBanner refresh];
+    [self refreshChildInsetsAnimated:YES];
+}
+
 - (void)refreshChildInsetsAnimated:(BOOL)animated
 {
-    BOOL visible = [PackageQueue sharedQueue].pendingCount > 0;
+    BOOL visible = [PackageQueue sharedQueue].pendingCount > 0 &&
+        !self.queueActivityPresentationVisible;
     UIEdgeInsets insets = UIEdgeInsetsZero;
+    if (!self.keepAliveStatusBanner.hidden) {
+        insets.top = kKeepAliveBannerHeight;
+    }
     if (visible) {
         insets.bottom = kPopupHeight + kPopupGap + kPopupPadding;
     }
@@ -113,6 +210,14 @@ static const CGFloat kPopupPadding = 2.0;
     } else {
         apply();
     }
+}
+
+- (void)setQueueActivityPresentationVisible:(BOOL)visible animated:(BOOL)animated
+{
+    if (_queueActivityPresentationVisible == visible) return;
+    _queueActivityPresentationVisible = visible;
+    self.popupBar.presentationSuppressed = visible;
+    [self refreshChildInsetsAnimated:animated];
 }
 
 - (void)showQueueReview

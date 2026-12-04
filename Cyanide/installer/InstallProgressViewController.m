@@ -4,6 +4,8 @@
 //
 
 #import "InstallProgressViewController.h"
+#import "CNDQueueActivityView.h"
+#import "MainTabBarController.h"
 #import "PackageQueue.h"
 #import "QueueReviewViewController.h"
 #import "../SettingsViewController.h"
@@ -16,7 +18,11 @@
 @property (nonatomic, strong) UIActivityIndicatorView *spinner;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIBarButtonItem *hideOrDoneButton;
+@property (nonatomic, strong) CNDQueueActivityView *queueActivityView;
 @property (nonatomic, assign) BOOL completed;
+@property (nonatomic, assign) BOOL queueExecutionStarted;
+@property (nonatomic, assign) BOOL activityPresentationAppeared;
+@property (nonatomic, assign) BOOL shouldBeginSavedQueueRespringCountdown;
 @property (nonatomic, assign) BOOL didPromptForHideHomeBarRespring;
 @property (nonatomic, assign) BOOL didPromptForSystemEditRespring;
 @property (nonatomic, assign) NSUInteger respringCountdownGeneration;
@@ -34,6 +40,42 @@
     self.view.backgroundColor = bg;
     self.title = @"Activity";
     self.modalInPresentation = NO;
+
+    if (self.expectsPackageQueueCompletion) {
+        [self buildQueueActivityInterface];
+    } else {
+        [self buildLogActivityInterface];
+    }
+    [self installActivityObservers];
+}
+
+- (void)buildQueueActivityInterface
+{
+    self.title = @"Applying Changes";
+    self.navigationItem.hidesBackButton = YES;
+    self.queueActivityView = [[CNDQueueActivityView alloc] initWithFrame:CGRectZero];
+    self.queueActivityView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.queueActivityView];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.queueActivityView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [self.queueActivityView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.queueActivityView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.queueActivityView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    ]];
+
+    self.hideOrDoneButton = [[UIBarButtonItem alloc] initWithTitle:@"Done"
+                                                             style:UIBarButtonItemStyleDone
+                                                            target:self
+                                                            action:@selector(didTapDone)];
+    CNDQueueActivitySnapshot *activity =
+        [PackageQueue sharedQueue].activitySnapshot;
+    [self.queueActivityView updateWithSnapshot:activity
+                                   transaction:[PackageQueue sharedQueue].durableTransaction
+                                      animated:NO];
+}
+
+- (void)buildLogActivityInterface
+{
 
     self.bannerLabel = [[UILabel alloc] init];
     self.bannerLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -126,6 +168,10 @@
                                                             target:self
                                                             action:@selector(didTapDone)];
     self.navigationItem.rightBarButtonItem = self.hideOrDoneButton;
+}
+
+- (void)installActivityObservers
+{
 
     NSString *completionNotification = self.expectsPackageQueueCompletion
         ? PackageQueueExecutionDidCompleteNotification
@@ -142,6 +188,10 @@
                                                object:nil];
     if (self.expectsPackageQueueCompletion) {
         [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(activityDidChange:)
+                                                     name:PackageQueueActivityDidChangeNotification
+                                                   object:[PackageQueue sharedQueue]];
+        [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(queueDidChange:)
                                                      name:PackageQueueDidChangeNotification
                                                    object:[PackageQueue sharedQueue]];
@@ -154,15 +204,88 @@
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
+- (void)viewWillAppear:(BOOL)animated
+{
+    [super viewWillAppear:animated];
+    if (self.expectsPackageQueueCompletion &&
+        [self.tabBarController isKindOfClass:MainTabBarController.class]) {
+        [(MainTabBarController *)self.tabBarController
+            setQueueActivityPresentationVisible:YES animated:animated];
+    }
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    self.activityPresentationAppeared = YES;
+    if (!self.expectsPackageQueueCompletion || self.queueExecutionStarted ||
+        self.respringCountdownActive) return;
+
+    CNDQueueExecutionSnapshot *snapshot =
+        [PackageQueue sharedQueue].executionSnapshot;
+    if (self.shouldBeginSavedQueueRespringCountdown ||
+        snapshot.primaryAction == CNDQueuePrimaryActionRespring) {
+        self.queueExecutionStarted = YES;
+        [self startRespringCountdown];
+        return;
+    }
+    if (snapshot.canCommit) {
+        self.queueExecutionStarted = YES;
+        log_user("[INSTALLER] ── Applying %ld pending change(s) ──\n",
+                 (long)snapshot.legacyPendingCount);
+        [[PackageQueue sharedQueue] commit];
+    } else if ([PackageQueue sharedQueue].commitInFlight) {
+        self.queueExecutionStarted = YES;
+    } else {
+        self.queueExecutionStarted = YES;
+        self.completed = YES;
+        CNDQueueExecutionSnapshot *current =
+            [PackageQueue sharedQueue].executionSnapshot;
+        [self.queueActivityView showCompletionWithSuccess:NO
+            message:current.recoveryGuidance.length > 0
+                ? current.recoveryGuidance
+                : @"This queue can no longer be started. Review it and try again."];
+        self.title = @"Unable to Start";
+        self.navigationItem.rightBarButtonItem = self.hideOrDoneButton;
+    }
+}
+
+- (void)viewWillDisappear:(BOOL)animated
+{
+    [super viewWillDisappear:animated];
+    if (self.expectsPackageQueueCompletion &&
+        (self.isMovingFromParentViewController ||
+         self.navigationController.isBeingDismissed) &&
+        [self.tabBarController isKindOfClass:MainTabBarController.class]) {
+        [(MainTabBarController *)self.tabBarController
+            setQueueActivityPresentationVisible:NO animated:animated];
+    }
+}
+
 - (void)beginSavedQueueRespringCountdown
 {
-    // Queue Review calls this only for its respring-primary snapshot. Defer
-    // until viewDidLoad has installed every completion/countdown observer.
+    self.shouldBeginSavedQueueRespringCountdown = YES;
+}
+
+- (void)activityDidChange:(NSNotification *)note
+{
+    CNDQueueActivitySnapshot *snapshot =
+        note.userInfo[PackageQueueActivitySnapshotUserInfoKey];
+    if (![snapshot isKindOfClass:CNDQueueActivitySnapshot.class]) {
+        snapshot = [PackageQueue sharedQueue].activitySnapshot;
+    }
+    [self.queueActivityView updateWithSnapshot:snapshot
+                                   transaction:[PackageQueue sharedQueue].durableTransaction
+                                      animated:YES];
 }
 
 - (void)queueDidChange:(NSNotification *)note
 {
     (void)note;
+    [self.queueActivityView updateWithSnapshot:
+        [PackageQueue sharedQueue].activitySnapshot
+                                   transaction:[PackageQueue sharedQueue].durableTransaction
+                                      animated:YES];
     [self refreshFromQueueSnapshot];
 }
 
@@ -173,11 +296,17 @@
     CNDQueueExecutionSnapshot *snapshot =
         [PackageQueue sharedQueue].executionSnapshot;
     if (snapshot.primaryAction == CNDQueuePrimaryActionRespring) {
+        if (!self.activityPresentationAppeared) {
+            self.shouldBeginSavedQueueRespringCountdown = YES;
+            return;
+        }
         [self startRespringCountdown];
         return;
     }
-    self.statusLabel.text = snapshot.activityStatus;
-    self.statusLabel.accessibilityHint = snapshot.recoveryGuidance;
+    if (self.statusLabel) {
+        self.statusLabel.text = snapshot.activityStatus;
+        self.statusLabel.accessibilityHint = snapshot.recoveryGuidance;
+    }
 }
 
 - (void)startRespringCountdown
@@ -186,6 +315,9 @@
     self.respringCountdownActive = YES;
     self.modalInPresentation = YES;
     self.hideOrDoneButton.enabled = NO;
+    if (self.expectsPackageQueueCompletion) {
+        self.navigationItem.rightBarButtonItem = nil;
+    }
     [self.spinner startAnimating];
     self.spinner.hidden = NO;
     NSUInteger generation = ++self.respringCountdownGeneration;
@@ -201,6 +333,10 @@
     NSNumber *successValue = note.userInfo[kSettingsActionsDidCompleteSuccessKey];
     BOOL success = successValue != nil ? successValue.boolValue : YES;
     NSString *message = note.userInfo[kSettingsActionsDidCompleteMessageKey];
+    if (self.expectsPackageQueueCompletion) {
+        [self.queueActivityView showCompletionWithSuccess:success
+                                                  message:message ?: @""];
+    }
     self.statusLabel.text = message.length
         ? message
         : (success ? @"All tweaks applied in-session." : @"Failed — check the log above.");
@@ -210,6 +346,10 @@
         : [UIColor colorWithRed:1.0 green:0.38 blue:0.32 alpha:1.0];
     self.title = success ? @"Complete" : @"Failed";
     self.hideOrDoneButton.title = @"Done";
+    self.hideOrDoneButton.enabled = YES;
+    if (self.expectsPackageQueueCompletion) {
+        self.navigationItem.rightBarButtonItem = self.hideOrDoneButton;
+    }
     if (success &&
         self.promptsForHideHomeBarRespring &&
         settings_hide_home_bar_respring_pending()) {
@@ -233,6 +373,7 @@
         generation != self.respringCountdownGeneration) return;
     if (value <= 0) {
         self.statusLabel.text = @"Respringing now…";
+        [self.queueActivityView showRespringCountdownValue:0];
         __weak typeof(self) weakSelf = self;
         settings_begin_system_edit_respring_with_completion(
             self, ^(BOOL started, NSString *message) {
@@ -252,6 +393,12 @@
                 self.statusLabel.textColor =
                     [UIColor colorWithRed:1.0 green:0.55 blue:0.25 alpha:1.0];
                 self.hideOrDoneButton.title = @"Retry";
+                if (self.expectsPackageQueueCompletion) {
+                    [self.queueActivityView showRespringFailure:
+                        self.statusLabel.text ?: @""];
+                    self.navigationItem.rightBarButtonItem =
+                        self.hideOrDoneButton;
+                }
             });
         return;
     }
@@ -262,6 +409,7 @@
         [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
     self.statusLabel.textColor =
         [UIColor colorWithRed:0.55 green:0.65 blue:1.0 alpha:1.0];
+    [self.queueActivityView showRespringCountdownValue:value];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                  (int64_t)(NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
@@ -329,6 +477,24 @@
     if (self.respringRetryAvailable && !self.respringCountdownActive) {
         self.respringRetryAvailable = NO;
         [self startRespringCountdown];
+        return;
+    }
+    if (self.expectsPackageQueueCompletion && self.navigationController &&
+        self.presentingViewController == nil) {
+        if ([self.tabBarController isKindOfClass:MainTabBarController.class]) {
+            [(MainTabBarController *)self.tabBarController
+                setQueueActivityPresentationVisible:NO animated:YES];
+        }
+        NSMutableArray<__kindof UIViewController *> *stack =
+            [self.navigationController.viewControllers mutableCopy];
+        [stack removeObject:self];
+        for (NSInteger index = (NSInteger)stack.count - 1; index >= 0; index--) {
+            if ([stack[(NSUInteger)index]
+                    isKindOfClass:QueueReviewViewController.class]) {
+                [stack removeObjectAtIndex:(NSUInteger)index];
+            }
+        }
+        [self.navigationController setViewControllers:stack animated:YES];
         return;
     }
     UIViewController *presenter = self.presentingViewController;

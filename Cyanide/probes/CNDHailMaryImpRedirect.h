@@ -44,4 +44,12 @@ void CNDHailMaryImpRedirectRunWithMode(
     CNDHailMaryImpRedirectOperation operation,
     CNDHailMaryImpRedirectCompletion completion);
 
+/// Read-only counterpart for recurring health observations. Only the two
+/// verify operations are accepted. It runs the same exact physical proof and
+/// 32-byte guard resolution without persisting either probe's final report.
+void CNDHailMaryImpRedirectObserveWithMode(
+    CNDHailMaryProofMode mode,
+    CNDHailMaryImpRedirectOperation operation,
+    CNDHailMaryImpRedirectCompletion completion);
+
 NS_ASSUME_NONNULL_END

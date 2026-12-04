@@ -152,6 +152,17 @@ class ExplicitBundleTargetTests(unittest.TestCase):
         self.assertIn('-DCND_REFRESH_PROBE_TARGET_BUNDLE="' + FILES + '"',
                       compiler_args)
 
+    def test_force_unlock_prepares_cover_sheet_before_finishing(self) -> None:
+        source = (Path(__file__).resolve().parents[1] / "lab" /
+                  "cnd_springboard_refresh_probe.m").read_text()
+        body = source.split(
+            "static bool CNDRefreshProbeForceUnlock(void)", 1
+        )[1].split("static void CNDRefreshProbeLogGetter", 1)[0]
+        self.assertLess(
+            body.index('coverSheet, "prepareForUIUnlock"'),
+            body.index("manager, selector, 17, nil"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

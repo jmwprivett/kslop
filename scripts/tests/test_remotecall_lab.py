@@ -54,5 +54,32 @@ class MailboxTests(unittest.TestCase):
         )
 
 
+class CyanideIdentityTests(unittest.TestCase):
+    def test_running_bundle_path_ignores_stale_bundle_directories(self) -> None:
+        processes = [
+            (1, "/sbin/launchd"),
+            (1219, "/var/containers/Bundle/Application/"
+                   "E9B14D54-5E4C-48A2-ADBE-1B5FEC9EC7BE/"
+                   "Cyanide.app/Cyanide"),
+            (1300, "/System/Library/CoreServices/SpringBoard.app/SpringBoard"),
+        ]
+        self.assertEqual(
+            lab.running_cyanide_bundle_paths(processes),
+            ["/var/containers/Bundle/Application/"
+             "E9B14D54-5E4C-48A2-ADBE-1B5FEC9EC7BE/Cyanide.app"],
+        )
+
+    def test_running_bundle_path_rejects_ambiguous_live_processes(self) -> None:
+        processes = [
+            (1219, "/var/containers/Bundle/Application/"
+                   "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA/"
+                   "Cyanide.app/Cyanide"),
+            (1220, "/var/containers/Bundle/Application/"
+                   "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB/"
+                   "Cyanide.app/Cyanide --diagnostic"),
+        ]
+        self.assertEqual(len(lab.running_cyanide_bundle_paths(processes)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,9 @@ static RemoteObjCCacheEntry gSelCache[R_OBJC_CACHE_CAP];
 static RemoteObjCCacheEntry gClassCache[R_OBJC_CACHE_CAP];
 static int gSelCacheNext = 0;
 static int gClassCacheNext = 0;
+static pthread_mutex_t gLabMainDispatchLock = PTHREAD_MUTEX_INITIALIZER;
+static int gLabMainDispatchPID = 0;
+static bool gLabMainDispatchRequired = false;
 
 static bool r_cacheable_name(const char *name)
 {
@@ -217,6 +220,55 @@ uint64_t r_class(const char *name)
     r_free(s);
     r_cache_store(gClassCache, &gClassCacheNext, pid, name, c);
     return c;
+}
+
+// The vPhone endpoint executes requests on a serialized worker.  Most daemon
+// probes intentionally stay on that worker because those targets do not pump a
+// Foundation main-thread run loop.  SpringBoard is different: UIKit and
+// CoreAnimation mutations such as -[CALayer addAnimation:forKey:] must execute
+// on its main thread.  Calling them on the mailbox worker can wedge or restart
+// SpringBoard.  Detect that target from the remote process's own program name;
+// a class-presence probe can transiently fail while the session is coming up.
+// Cache only a positive result for the exact target PID so a transient lookup
+// failure can never permanently route UIKit work back to the worker.
+static bool r_lab_target_requires_main_dispatch(void)
+{
+    if (!remote_call_uses_lab_backend()) return false;
+
+    int pid = remote_call_current_pid();
+    if (pid <= 0) return false;
+    pthread_mutex_lock(&gLabMainDispatchLock);
+    if (gLabMainDispatchPID == pid && gLabMainDispatchRequired) {
+        pthread_mutex_unlock(&gLabMainDispatchLock);
+        return true;
+    }
+    pthread_mutex_unlock(&gLabMainDispatchLock);
+
+    bool required = false;
+    uint64_t programName = r_call_stable(
+        R_TIMEOUT, "getprogname", 0, 0, 0, 0, 0, 0, 0, 0);
+    uint64_t expectedName = r_alloc_str("SpringBoard");
+    if (programName && expectedName && remote_call_current_success()) {
+        required = r_call_stable(
+            R_TIMEOUT, "strcmp", programName, expectedName,
+            0, 0, 0, 0, 0, 0) == 0 && remote_call_current_success();
+    }
+    if (expectedName && remote_call_current_success()) r_free(expectedName);
+    if (!required && remote_call_current_success()) {
+        // Keep the old class check as a fallback for unusual process-name
+        // environments, but never cache its negative result.
+        required = r_is_objc_ptr(r_class("SBIconController"));
+    }
+    pthread_mutex_lock(&gLabMainDispatchLock);
+    if (required) {
+        gLabMainDispatchPID = pid;
+        gLabMainDispatchRequired = true;
+    } else if (gLabMainDispatchPID != pid) {
+        gLabMainDispatchPID = 0;
+        gLabMainDispatchRequired = false;
+    }
+    pthread_mutex_unlock(&gLabMainDispatchLock);
+    return required;
 }
 
 uint64_t r_msg(uint64_t obj, uint64_t sel,
@@ -437,13 +489,16 @@ uint64_t r_msg_main_raw(uint64_t obj, uint64_t sel,
     return r_msg_main_raw_internal(obj, sel,
                                    a0, a0Size, a1, a1Size,
                                    a2, a2Size, a3, a3Size,
-                                   false, false, false);
+                                   false,
+                                   r_lab_target_requires_main_dispatch(),
+                                   false);
 }
 
 uint64_t r_msg_main(uint64_t obj, uint64_t sel,
                     uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3)
 {
-    if (remote_call_uses_lab_backend()) {
+    if (remote_call_uses_lab_backend() &&
+        !r_lab_target_requires_main_dispatch()) {
         // The VM mailbox payload already executes every call on its one
         // serialized worker.  Building an NSInvocation and then invoking it
         // on that same worker adds roughly a dozen mailbox round trips per
@@ -478,7 +533,8 @@ uint64_t r_msg2_main_retained_object(uint64_t obj, const char *selName,
     uint64_t sel = r_sel(selName);
     if (!sel) return 0;
     r_settle();
-    if (remote_call_uses_lab_backend()) {
+    if (remote_call_uses_lab_backend() &&
+        !r_lab_target_requires_main_dispatch()) {
         uint64_t value = r_msg(obj, sel, a0, a1, a2, a3);
         if (!r_is_objc_ptr(value) || !remote_call_current_success()) return 0;
         uint64_t retained = r_msg(value, r_sel("retain"), 0, 0, 0, 0);
@@ -490,7 +546,7 @@ uint64_t r_msg2_main_retained_object(uint64_t obj, const char *selName,
                                    &args[1], sizeof(args[1]),
                                    &args[2], sizeof(args[2]),
                                    &args[3], sizeof(args[3]),
-                                   true, false, false);
+                                   true, true, false);
 }
 
 uint64_t r_msg2_target_main_retained_object(uint64_t obj,
@@ -1280,7 +1336,9 @@ static bool r_msg2_struct_ret_internal(uint64_t obj, const char *selName,
     r_msg2(inv, "retainArguments", 0, 0, 0, 0);
 
     uint64_t invokeSel = r_sel("invoke");
-    bool invokeDirectly = forceCurrentThread || remote_call_uses_lab_backend();
+    bool invokeDirectly = forceCurrentThread ||
+        (remote_call_uses_lab_backend() &&
+         !r_lab_target_requires_main_dispatch());
     uint64_t performSel = invokeDirectly ? 0 :
         r_sel("performSelectorOnMainThread:withObject:waitUntilDone:");
     if (!invokeSel || (!invokeDirectly && !performSel)) {
@@ -1340,7 +1398,8 @@ bool r_msg2_struct_ret(uint64_t obj, const char *selName,
 uint64_t r_perform_main(uint64_t obj, uint64_t sel, uint64_t object, bool wait)
 {
     if (!r_is_objc_ptr(obj) || !sel) return 0;
-    if (remote_call_uses_lab_backend()) {
+    if (remote_call_uses_lab_backend() &&
+        !r_lab_target_requires_main_dispatch()) {
         (void)wait;
         return r_msg(obj, sel, object, 0, 0, 0);
     }

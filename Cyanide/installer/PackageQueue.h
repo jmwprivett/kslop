@@ -9,6 +9,7 @@
 
 #import <Foundation/Foundation.h>
 #import "Package.h"
+#import "CNDQueueActivitySnapshot.h"
 #import "CNDQueuedTransaction.h"
 #import "CNDQueueExecutionSnapshot.h"
 
@@ -23,6 +24,11 @@ extern NSString * const PackageQueueExecutionDidCompleteNotification;
 /// PID have been durably checkpointed. The activity UI owns the 3-2-1
 /// countdown and calls the shared cleanup/respring flow.
 extern NSString * const PackageQueueReadyForRespringNotification;
+/// Process-local, user-facing progress. The notification is always delivered
+/// on the main thread and contains the immutable snapshot under
+/// PackageQueueActivitySnapshotUserInfoKey.
+extern NSString * const PackageQueueActivityDidChangeNotification;
+extern NSString * const PackageQueueActivitySnapshotUserInfoKey;
 
 // Intent stored per package once enqueued.
 typedef NS_ENUM(NSInteger, PackageQueueIntent) {
@@ -49,6 +55,7 @@ typedef NS_ENUM(NSInteger, PackageQueueIntent) {
 /// One consistent, immutable projection of durable execution state and the
 /// process-local asynchronous wait flags. Safe to read from any thread.
 @property (nonatomic, readonly) CNDQueueExecutionSnapshot *executionSnapshot;
+@property (nonatomic, readonly) CNDQueueActivitySnapshot *activitySnapshot;
 
 - (PackageQueueIntent)intentForPackage:(Package *)package;
 - (BOOL)canQueueIntent:(PackageQueueIntent)intent

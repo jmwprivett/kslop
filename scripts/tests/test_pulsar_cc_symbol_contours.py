@@ -179,16 +179,33 @@ class PulsarSymbolContourTests(unittest.TestCase):
                 GENERATOR.symbol_artwork_scale(name),
                 GENERATOR.CAMERA_ARTWORK_SCALE,
             )
-        for name in GENERATOR.FLASHLIGHT_SYMBOL_NAMES:
+        for name in GENERATOR.FLASHLIGHT_OFF_SYMBOL_NAMES:
             self.assertEqual(
                 GENERATOR.symbol_artwork_scale(name),
-                GENERATOR.FLASHLIGHT_ARTWORK_SCALE,
+                GENERATOR.FLASHLIGHT_OFF_ARTWORK_SCALE,
+            )
+        for name in GENERATOR.FLASHLIGHT_ON_SYMBOL_NAMES:
+            self.assertEqual(
+                GENERATOR.symbol_artwork_scale(name),
+                GENERATOR.FLASHLIGHT_ON_ARTWORK_SCALE,
+            )
+        pixel_to_symbol_scales = []
+        for name in GENERATOR.FLASHLIGHT_SYMBOL_NAMES:
+            alpha = GENERATOR.downsample_alpha(GENERATOR.decode_png_alpha(
+                GENERATOR.ARTWORK / GENERATOR.PULSAR_SYMBOLS[name]
+            ), GENERATOR.SYMBOL_MASK_MAXIMUM_DIMENSION)
+            _, min_x, min_y, max_x, max_y = GENERATOR.merged_mask_rectangles(alpha)
+            source_extent = max(max_x - min_x, max_y - min_y)
+            pixel_to_symbol_scales.append(
+                70 * GENERATOR.symbol_artwork_scale(name) / source_extent
             )
             layout = GENERATOR.symbol_optical_layout(
                 GENERATOR.ARTWORK / GENERATOR.PULSAR_SYMBOLS[name],
-                GENERATOR.FLASHLIGHT_ARTWORK_SCALE,
+                GENERATOR.symbol_artwork_scale(name),
             )
             self.assertTrue(layout["completeAuthoredAlphaInsideSymbolMargins"])
+        for scale in pixel_to_symbol_scales[1:]:
+            self.assertAlmostEqual(scale, pixel_to_symbol_scales[0])
 
     def test_ink_cropping_is_not_confused_with_truncated_artwork(self):
         source = [[255] * 20 for _ in range(30)]

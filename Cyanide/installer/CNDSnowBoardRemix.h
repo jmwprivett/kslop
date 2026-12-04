@@ -19,6 +19,13 @@ FOUNDATION_EXPORT NSString * const CNDSnowBoardRemixStatusesDidRefreshNotificati
 + (NSDictionary<NSString *, id> *)applySelectedThemeWithProgress:
     (nullable CNDSnowBoardRemixProgress)progress
     cancellation:(nullable CNDSnowBoardRemixCancellation)cancellation;
+/// Explicit theme-revision migration. Active records whose saved theme bytes
+/// changed are first restored to their journaled stock baseline, then
+/// republished from the selected revision. Newly covered apps are added and
+/// apps removed from the selected revision are restored to stock.
++ (NSDictionary<NSString *, id> *)applySelectedThemeUpdateWithProgress:
+    (nullable CNDSnowBoardRemixProgress)progress
+    cancellation:(nullable CNDSnowBoardRemixCancellation)cancellation;
 + (NSDictionary<NSString *, id> *)repairInstalledApplicationUpdatesWithProgress:
     (nullable CNDSnowBoardRemixProgress)progress
     cancellation:(nullable CNDSnowBoardRemixCancellation)cancellation;
@@ -48,6 +55,22 @@ FOUNDATION_EXPORT NSString * const CNDSnowBoardRemixStatusesDidRefreshNotificati
 /// lifecycle to be ready already and performs no consumer injection, call,
 /// migration, launch, or restart.
 + (NSDictionary<NSString *, id> *)applyIconFixes;
+/// Explicit Manual Icon Fix transaction. It independently attempts every
+/// component in canonical order and retains successful siblings when another
+/// component fails, so App Library is never skipped because an earlier route
+/// failed. It logs each route result and never resprings automatically.
++ (NSDictionary<NSString *, id> *)applyIconFixesIndependently;
+/// Read-only health check used by Fixer Upper. It classifies all eight exact
+/// Hail Mary, Clock, Calendar, Switcher, and App Library guards without
+/// persisting probe reports. Unknown components are retried once and remain
+/// independently fail-closed; they do not block exact-stock components.
++ (NSDictionary<NSString *, id> *)auditIconFixGuards;
+/// Repairs only the component names returned in an audit's
+/// `revertedComponents`. Each component re-proves its own route-scoped
+/// permission and exact before state. Failures do not roll back successful
+/// sibling repairs, and unrequested/unknown components are never mutated.
++ (NSDictionary<NSString *, id> *)repairIconFixComponents:
+    (NSArray<NSString *> *)components;
 /// Blanket counterpart used by SnowBoard Restore All. It restores App Library
 /// miniatures, Switcher, Calendar, Clock, then Hail Mary transparency without
 /// undoing a successful component merely because a later restore component

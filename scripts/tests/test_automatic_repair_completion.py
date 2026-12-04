@@ -134,8 +134,6 @@ static BOOL RunAutomatic(BOOL result) {
     NSString *completionMessage = result ? @"automatic success" : @"automatic failure";
     BOOL updateRepairOK = result;
     NSDictionary<NSString *, id> *updateRepairResult = @{};
-    BOOL hailMaryApplicable = NO;
-    BOOL hailMaryOK = NO;
     BOOL attempted = YES;
 // PRODUCTION_COMPLETION
 }

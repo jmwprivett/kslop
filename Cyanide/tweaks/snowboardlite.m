@@ -589,10 +589,27 @@ static NSUInteger settings_sbl_import_live_clock_assets(
     return imported.count;
 }
 
-BOOL settings_sbl_import_folder_theme_named(NSURL *url,
-                                            NSString *displayName,
-                                            NSString *sourceType,
-                                            NSError **error)
+static NSString *settings_sbl_stable_remote_theme_identifier(
+    NSString *sourceIdentifier)
+{
+    if (sourceIdentifier.length == 0) return nil;
+    NSMutableCharacterSet *allowed = [[NSCharacterSet
+        alphanumericCharacterSet] mutableCopy];
+    [allowed addCharactersInString:@"-_."];
+    NSString *component = [sourceIdentifier.lowercaseString
+        stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+    if (component.length == 0) return nil;
+    return [@"sbl-remote-" stringByAppendingString:component];
+}
+
+static BOOL settings_sbl_import_folder_theme_with_metadata(
+    NSURL *url,
+    NSString *displayName,
+    NSString *sourceType,
+    NSString *sourceIdentifier,
+    NSString *sourceRevision,
+    NSString *sourceURL,
+    NSError **error)
 {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSArray<NSURL *> *iconDirs = settings_sbl_iconbundles_dirs_in_folder(url);
@@ -612,11 +629,28 @@ BOOL settings_sbl_import_folder_theme_named(NSURL *url,
 
     NSString *baseName = displayName.length ? displayName :
         (url.lastPathComponent.length ? url.lastPathComponent : @"Imported Theme");
-    NSString *themeID = [NSString stringWithFormat:@"sbl-%llu",
-                         (unsigned long long)(NSDate.date.timeIntervalSince1970 * 1000.0)];
+    BOOL replacesRemoteSource = sourceIdentifier.length > 0;
+    NSString *themeID = replacesRemoteSource
+        ? settings_sbl_stable_remote_theme_identifier(sourceIdentifier)
+        : [NSString stringWithFormat:@"sbl-%llu",
+            (unsigned long long)(NSDate.date.timeIntervalSince1970 * 1000.0)];
+    if (themeID.length == 0) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"SnowBoardLite"
+                                         code:4
+                                     userInfo:@{NSLocalizedDescriptionKey:
+                                         @"The remote theme source identifier could not be stored safely."}];
+        }
+        return NO;
+    }
     NSString *themeDir = [root stringByAppendingPathComponent:themeID];
-    NSString *iconsDir = [themeDir stringByAppendingPathComponent:@"Icons"];
-    [fm removeItemAtPath:themeDir error:nil];
+    NSString *workingThemeDir = replacesRemoteSource
+        ? [root stringByAppendingPathComponent:[NSString stringWithFormat:
+            @"%@.staging-%@", themeID, NSUUID.UUID.UUIDString]]
+        : themeDir;
+    NSString *iconsDir = [workingThemeDir
+        stringByAppendingPathComponent:@"Icons"];
+    [fm removeItemAtPath:workingThemeDir error:nil];
     [fm createDirectoryAtPath:iconsDir withIntermediateDirectories:YES attributes:nil error:error];
     if (error && *error) return NO;
 
@@ -728,7 +762,7 @@ BOOL settings_sbl_import_folder_theme_named(NSURL *url,
         settings_sbl_import_live_clock_assets(url, iconsDir);
 
     if (imported == 0) {
-        [fm removeItemAtPath:themeDir error:nil];
+        [fm removeItemAtPath:workingThemeDir error:nil];
         if (error) {
             *error = [NSError errorWithDomain:@"SnowBoardLite"
                                          code:2
@@ -737,9 +771,39 @@ BOOL settings_sbl_import_folder_theme_named(NSURL *url,
         return NO;
     }
 
+    NSString *backupThemeDir = nil;
+    if (replacesRemoteSource) {
+        NSError *promotionError = nil;
+        if ([fm fileExistsAtPath:themeDir]) {
+            backupThemeDir = [root stringByAppendingPathComponent:
+                [NSString stringWithFormat:@"%@.backup-%@",
+                    themeID, NSUUID.UUID.UUIDString]];
+            if (![fm moveItemAtPath:themeDir
+                             toPath:backupThemeDir
+                              error:&promotionError]) {
+                [fm removeItemAtPath:workingThemeDir error:nil];
+                if (error) *error = promotionError;
+                return NO;
+            }
+        }
+        if (![fm moveItemAtPath:workingThemeDir
+                         toPath:themeDir
+                          error:&promotionError]) {
+            if (backupThemeDir.length > 0) {
+                [fm moveItemAtPath:backupThemeDir
+                            toPath:themeDir
+                             error:nil];
+            }
+            [fm removeItemAtPath:workingThemeDir error:nil];
+            if (error) *error = promotionError;
+            return NO;
+        }
+        iconsDir = [themeDir stringByAppendingPathComponent:@"Icons"];
+    }
+
     NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
     fmt.dateFormat = @"yyyy-MM-dd HH:mm";
-    NSDictionary *record = @{
+    NSMutableDictionary *record = [@{
         @"id": themeID,
         @"name": baseName,
         @"sourceType": sourceType.length ? sourceType : @"folder",
@@ -756,10 +820,83 @@ BOOL settings_sbl_import_folder_theme_named(NSURL *url,
         @"liveClockAssetCount": @(liveClockAssets),
         @"skippedCount": @(skipped),
         @"skippedSamples": skippedSamples,
-    };
-    NSMutableArray *manifest = [settings_sbl_load_manifest() mutableCopy];
+    } mutableCopy];
+    if (sourceIdentifier.length > 0) {
+        record[@"sourceIdentifier"] = sourceIdentifier;
+    }
+    if (sourceRevision.length > 0) {
+        record[@"sourceRevision"] = sourceRevision;
+    }
+    if (sourceURL.length > 0) {
+        record[@"sourceURL"] = sourceURL;
+    }
+
+    NSMutableArray<NSDictionary *> *manifest = [NSMutableArray array];
+    NSMutableArray<NSString *> *supersededPaths = [NSMutableArray array];
+    for (NSDictionary *existing in settings_sbl_load_manifest()) {
+        NSString *existingSource = [existing[@"sourceIdentifier"]
+            isKindOfClass:NSString.class] ? existing[@"sourceIdentifier"] : @"";
+        NSString *existingName = [existing[@"name"]
+            isKindOfClass:NSString.class] ? existing[@"name"] : @"";
+        NSString *existingSourceName = [existing[@"sourceName"]
+            isKindOfClass:NSString.class] ? existing[@"sourceName"] : @"";
+        BOOL sameTrackedSource = sourceIdentifier.length > 0 &&
+            [existingSource isEqualToString:sourceIdentifier];
+        BOOL legacyPulsarImport =
+            [sourceIdentifier caseInsensitiveCompare:@"pulsar"] ==
+                NSOrderedSame &&
+            existingSource.length == 0 &&
+            ([existingName rangeOfString:@"pulsar"
+                                 options:NSCaseInsensitiveSearch].location !=
+                 NSNotFound ||
+             [existingSourceName rangeOfString:@"pulsar"
+                                       options:NSCaseInsensitiveSearch].location !=
+                 NSNotFound);
+        BOOL superseded = sameTrackedSource || legacyPulsarImport;
+        if (!superseded) {
+            [manifest addObject:existing];
+            continue;
+        }
+        NSString *existingPath = [existing[@"path"] isKindOfClass:NSString.class]
+            ? existing[@"path"] : nil;
+        if (existingPath.length > 0) [supersededPaths addObject:existingPath];
+    }
     [manifest insertObject:record atIndex:0];
-    if (!settings_sbl_save_manifest(manifest)) return NO;
+    if (!settings_sbl_save_manifest(manifest)) {
+        [fm removeItemAtPath:themeDir error:nil];
+        if (backupThemeDir.length > 0) {
+            [fm moveItemAtPath:backupThemeDir
+                        toPath:themeDir
+                         error:nil];
+        }
+        return NO;
+    }
+
+    if (backupThemeDir.length > 0) {
+        [fm removeItemAtPath:backupThemeDir error:nil];
+    }
+
+    NSString *standardThemesRoot = root.stringByStandardizingPath;
+    NSString *themesPrefix = [standardThemesRoot stringByAppendingString:@"/"];
+    for (NSString *oldPath in supersededPaths) {
+        NSString *standardOldPath = oldPath.stringByStandardizingPath;
+        if ([standardOldPath hasPrefix:themesPrefix] &&
+            ![standardOldPath isEqualToString:themeDir.stringByStandardizingPath]) {
+            [fm removeItemAtPath:standardOldPath error:nil];
+        }
+    }
+
+    if (replacesRemoteSource) {
+        NSString *stagingPrefix = [themeID stringByAppendingString:@".staging-"];
+        NSString *backupPrefix = [themeID stringByAppendingString:@".backup-"];
+        for (NSString *entry in [fm contentsOfDirectoryAtPath:root error:nil]) {
+            if ([entry hasPrefix:stagingPrefix] ||
+                [entry hasPrefix:backupPrefix]) {
+                [fm removeItemAtPath:[root stringByAppendingPathComponent:entry]
+                               error:nil];
+            }
+        }
+    }
 
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     [d setObject:themeID forKey:kSettingsSnowBoardRemixSelectedThemeID];
@@ -778,6 +915,49 @@ BOOL settings_sbl_import_folder_theme_named(NSURL *url,
                  [skippedSamples componentsJoinedByString:@", "].UTF8String);
     }
     return YES;
+}
+
+BOOL settings_sbl_import_folder_theme_named(NSURL *url,
+                                            NSString *displayName,
+                                            NSString *sourceType,
+                                            NSError **error)
+{
+    return settings_sbl_import_folder_theme_with_metadata(
+        url, displayName, sourceType, nil, nil, nil, error);
+}
+
+BOOL settings_sbl_import_remote_theme_named(NSURL *url,
+                                            NSString *displayName,
+                                            NSString *sourceIdentifier,
+                                            NSString *sourceRevision,
+                                            NSString *sourceURL,
+                                            NSError **error)
+{
+    if (sourceIdentifier.length == 0 || sourceRevision.length == 0) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"SnowBoardLite"
+                                         code:3
+                                     userInfo:@{NSLocalizedDescriptionKey:
+                                         @"The remote theme source did not provide an identifier and revision."}];
+        }
+        return NO;
+    }
+    return settings_sbl_import_folder_theme_with_metadata(
+        url, displayName, @"remote", sourceIdentifier, sourceRevision,
+        sourceURL, error);
+}
+
+NSDictionary *settings_sbl_installed_remote_theme(NSString *sourceIdentifier)
+{
+    if (sourceIdentifier.length == 0) return nil;
+    for (NSDictionary *theme in settings_sbl_load_manifest()) {
+        if ([theme[@"sourceIdentifier"] isEqualToString:sourceIdentifier] &&
+            [theme[@"sourceRevision"] isKindOfClass:NSString.class] &&
+            [theme[@"sourceRevision"] length] > 0) {
+            return theme;
+        }
+    }
+    return nil;
 }
 
 BOOL settings_sbl_import_folder_theme(NSURL *url, NSError **error)
@@ -879,11 +1059,40 @@ bool settings_apply_snowboardlite_bundles_from_defaults_locked(NSUserDefaults *d
 
 NSDictionary<NSString *, id> *settings_apply_snowboard_remix(void)
 {
+    return settings_apply_snowboard_remix_with_progress(nil);
+}
+
+NSDictionary<NSString *, id> *settings_apply_snowboard_remix_with_progress(
+    CNDSettingsSnowBoardProgress observer)
+{
     return [CNDSnowBoardRemix applySelectedThemeWithProgress:
         ^(NSString *phase, NSUInteger completed, NSUInteger total,
           NSString *bundleIdentifier) {
             settings_sbl_log_remix_progress(
                 phase, completed, total, bundleIdentifier);
+            if (observer) {
+                observer(phase, completed, total, bundleIdentifier);
+            }
+        }
+        cancellation:nil];
+}
+
+NSDictionary<NSString *, id> *settings_apply_snowboard_theme_update(void)
+{
+    return settings_apply_snowboard_theme_update_with_progress(nil);
+}
+
+NSDictionary<NSString *, id> *settings_apply_snowboard_theme_update_with_progress(
+    CNDSettingsSnowBoardProgress observer)
+{
+    return [CNDSnowBoardRemix applySelectedThemeUpdateWithProgress:
+        ^(NSString *phase, NSUInteger completed, NSUInteger total,
+          NSString *bundleIdentifier) {
+            settings_sbl_log_remix_progress(
+                phase, completed, total, bundleIdentifier);
+            if (observer) {
+                observer(phase, completed, total, bundleIdentifier);
+            }
         }
         cancellation:nil];
 }
@@ -902,11 +1111,20 @@ NSDictionary<NSString *, id> *settings_update_repair_snowboard_remix(void)
 
 NSDictionary<NSString *, id> *settings_restore_all_snowboard_remix(void)
 {
+    return settings_restore_all_snowboard_remix_with_progress(nil);
+}
+
+NSDictionary<NSString *, id> *settings_restore_all_snowboard_remix_with_progress(
+    CNDSettingsSnowBoardProgress observer)
+{
     return [CNDSnowBoardRemix restoreAllWithProgress:
         ^(NSString *phase, NSUInteger completed, NSUInteger total,
           NSString *bundleIdentifier) {
             settings_sbl_log_remix_progress(
                 phase, completed, total, bundleIdentifier);
+            if (observer) {
+                observer(phase, completed, total, bundleIdentifier);
+            }
         }
         cancellation:nil];
 }

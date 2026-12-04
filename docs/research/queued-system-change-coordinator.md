@@ -84,7 +84,12 @@ after that action succeeds. SBCustomizer is deliberately cleared as soon as a
 SpringBoard boundary is prepared because its mutation is process-local; it is
 recorded active for the replacement PID only when an adaptive post-respring
 SBCustomizer reapply actually succeeds. A standalone SBCustomizer run records
-the same state directly against the current verified SpringBoard epoch.
+the same state directly against the current verified SpringBoard epoch. Its
+one-shot enable switch is also cleared at a prepared or observed SpringBoard
+boundary. Cold launch performs only a boot/PID-liveness read to clear a stale
+switch; it never acquires or recovers KRW. An explicit saved post-respring
+SBCustomizer action re-enables the switch immediately before it reapplies to
+the replacement process.
 
 On a new Cyanide process launch, recovery of the previously parked KRW
 generation is attempted without starting a fresh exploit. Failed continuity

@@ -1,6 +1,6 @@
 ---
 name: cyanide-probe-evidence
-description: Keep a new or behavior-changing Cyanide kernel, physical-device, or VM probe within its actual capabilities and evidence. Use only when creating a probe or modifying how an existing probe works, including probes involving KRW, kcall or kcall1, PAC, task ports, RemoteCall, executable memory, or lab providers. Do not use for ordinary implementation, installs, review, testing, documentation, or status reporting merely because those topics are mentioned.
+description: Keep a new or behavior-changing Cyanide kernel, physical-device, or VM probe within its actual capabilities and evidence, while reusing established KRW and RemoteCall mechanisms instead of creating probe-specific transports. Use only when creating a probe or modifying how an existing probe works, including probes involving KRW, kcall or kcall1, PAC, task ports, RemoteCall, executable memory, or lab providers. Do not use for ordinary implementation, installs, review, testing, documentation, or status reporting merely because those topics are mentioned.
 ---
 
 # Cyanide probe evidence
@@ -54,6 +54,50 @@ acquisition policy inside the probe itself.
 
 This shared-lifecycle rule does not weaken the provenance, exact-image,
 bounded-read, or fail-closed requirements below.
+
+## Reuse RemoteCall; do not fork transport inside a probe
+
+A probe that needs to call existing signed userspace code in another process
+must use Cyanide's established RemoteCall lifecycle. A new target process does
+not by itself justify a new transport, PAC path, or exception-delivery mode.
+
+Before editing a RemoteCall-backed probe:
+
+- Inspect the public entry points in `Cyanide/TaskRop/RemoteCall.h` and one
+  working non-probe consumer with the same lifecycle shape. Name the selected
+  API and reference consumer in the working notes or final report.
+- Default to the ordinary `init_remote_call(process, false)`, existing
+  `do_remote_call_*` helpers, and `destroy_remote_call()` path used by working
+  tweak consumers. Use an existing specialized initializer only when the
+  probe's acceptance criteria require that initializer's already-implemented
+  semantics.
+- Keep KRW preparation in the shared action-layer owner described above.
+  RemoteCall's existing physical PAC-context mechanism is part of that shared
+  transport; the probe must not replace or preflight it with a probe-specific
+  signer or converter.
+
+A probe task does **not** authorize additions or behavior changes in
+`RemoteCall.h`, `RemoteCall.m`, PAC helpers, or exception helpers. In
+particular, do not add a process-specific initializer, transport flag,
+exception-handler transition, task/thread-right handoff, PAC conversion or
+signing route, synthetic-thread variant, restoration state machine, or
+fallback. Do not change global RemoteCall recovery or logging to accommodate a
+single probe.
+
+If no existing public entry point satisfies the required semantics, or the
+established path fails at runtime, stop at that boundary. Preserve the narrow
+failure evidence, identify the exact missing capability or failing layer, and
+ask for an explicitly scoped shared-RemoteCall task. Do not invent a bypass
+inside the probe. A shared transport change must be requested and validated as
+shared infrastructure across existing consumers; it is not an incidental
+step in implementing a probe.
+
+Before handoff, compare `RemoteCall.h`, `RemoteCall.m`, and their shared helpers
+against the starting worktree. They should have no probe-caused diff unless
+the user explicitly requested shared transport work. Tests should demonstrate
+that the probe selects an existing API and retains its own bounded identity,
+effect, and cleanup gates; they should not encode duplicated transport
+internals.
 
 ## Apply the contract
 

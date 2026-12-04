@@ -13,6 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface QueuePopupBar : UIView
 
 @property (nonatomic, copy, nullable) void (^onTap)(void);
+@property (nonatomic, assign, getter=isPresentationSuppressed) BOOL presentationSuppressed;
 
 // Refreshes the count label and animates show/hide based on the queue state.
 - (void)refreshFromQueueAnimated:(BOOL)animated;

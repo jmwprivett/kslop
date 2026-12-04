@@ -13,6 +13,7 @@
 #import "CNDShareSheetTelemetry.h"
 #import "../TaskRop/CNDKernelTaskBridge.h"
 #import "../TaskRop/RemoteCall.h"
+#import "../SettingsViewController.h"
 #import "../probes/CNDHailMaryImpRedirect.h"
 #import "../probes/CNDHailMaryReadOnlyDataPage.h"
 #import "../probes/CNDSpecialIconPresentationDispatchProbe.h"
@@ -27,6 +28,7 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <math.h>
 #import <UIKit/UIKit.h>
+#import <unistd.h>
 
 static const NSUInteger CNDRemixTestApplicationLimit = 4;
 static const NSUInteger CNDRemixPayloadCacheSchemaVersion = 3;
@@ -2578,6 +2580,7 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
     BOOL refreshSpringBoardConsumers,
     BOOL forceMatchedTargetRepublish,
     BOOL updateRepairMode,
+    BOOL allowThemeSourceRebase,
     BOOL repairLivePersistentRecords,
     CNDSnowBoardRemixProgress progress,
     CNDSnowBoardRemixCancellation cancellation)
@@ -2655,6 +2658,7 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
     NSUInteger reusedInheritedVariants = 0;
     NSUInteger inheritedJournalFinalizationFailures = 0;
     NSUInteger adoptedLegacyFingerprints = 0, updatedApplicationRebases = 0;
+    NSUInteger themeSourceRebases = 0;
     NSUInteger livePersistenceAuditedApplications = 0;
     NSUInteger livePersistenceAuditedVariants = 0;
     NSUInteger livePersistenceAuditFailures = 0;
@@ -2869,6 +2873,17 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
                         CNDRemixApplicationFingerprintMatches(
                             existing[@"applicationFingerprint"],
                             applicationFingerprint);
+                    NSString *savedThemeSourceHash =
+                        [existing[@"themeSourceSHA256"]
+                            isKindOfClass:NSString.class]
+                            ? existing[@"themeSourceSHA256"] : nil;
+                    BOOL themeSourceChanged =
+                        CNDRemixIsSHA256String(savedThemeSourceHash) &&
+                        ![savedThemeSourceHash isEqualToString:sourceHash];
+                    BOOL hasCompleteSavedThemeMatrix =
+                        allowThemeSourceRebase && themeSourceChanged &&
+                        CNDRemixJournalIsCompleteActiveMatrix(
+                            existing, savedThemeSourceHash, specifications);
                     BOOL airDropSourceRegistryUpgradeRequired =
                         [bundleIdentifier caseInsensitiveCompare:
                             CNDRemixAirDropPseudoBundleIdentifier] ==
@@ -3056,10 +3071,14 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
                     BOOL needsProfileExpansion =
                         hasExpandableActiveMatrixSubset &&
                         applicationFingerprintMatches;
-                    BOOL needsUpdateRebase = hasCompatibleActiveMatrix &&
-                        (!applicationFingerprintMatches ||
-                         airDropSourceRegistryUpgradeRequired ||
-                         forcedTargetRepublish);
+                    BOOL needsThemeSourceRebase =
+                        hasCompleteSavedThemeMatrix;
+                    BOOL needsUpdateRebase =
+                        (hasCompatibleActiveMatrix &&
+                         (!applicationFingerprintMatches ||
+                          airDropSourceRegistryUpgradeRequired ||
+                          forcedTargetRepublish)) ||
+                        needsThemeSourceRebase;
                     if (existing.count > 0) {
                         if (needsUpdateRebase || needsProfileExpansion ||
                             liveRepairSpecifications.count > 0) {
@@ -3419,11 +3438,17 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
                     if (needsUpdateRebase) {
                         preparedTarget[@"updateRebaseJournal"] = existing;
                         preparedTarget[@"updateRebaseReason"] =
-                            airDropSourceRegistryUpgradeRequired
+                            needsThemeSourceRebase
+                                ? (applicationFingerprintMatches
+                                    ? @"theme-source-changed"
+                                    : @"theme-source-and-installed-application-changed")
+                            : airDropSourceRegistryUpgradeRequired
                                 ? @"airdrop-source-registry-upgrade"
                                 : (forcedTargetRepublish
                                     ? @"isolated-target-republish"
                                     : @"installed-application-changed");
+                        preparedTarget[@"themeSourceRebase"] =
+                            @(needsThemeSourceRebase);
                     } else if (needsProfileExpansion) {
                         preparedTarget[@"profileExpansionJournal"] = existing;
                     } else if (liveRepairJournal.count > 0) {
@@ -3509,7 +3534,11 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
                             continue;
                         }
                         rebasedApplications++;
-                        updatedApplicationRebases++;
+                        if ([prepared[@"themeSourceRebase"] boolValue]) {
+                            themeSourceRebases++;
+                        } else {
+                            updatedApplicationRebases++;
+                        }
                     }
                     NSDictionary *retainedJournal =
                         profileExpansionJournal.count > 0
@@ -4200,7 +4229,9 @@ static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme(
             @(inheritedJournalFinalizationFailures),
         @"adoptedLegacyFingerprints": @(adoptedLegacyFingerprints),
         @"updatedApplicationRebases": @(updatedApplicationRebases),
+        @"themeSourceRebases": @(themeSourceRebases),
         @"updateRepairMode": @(updateRepairMode),
+        @"themeSourceRebaseEnabled": @(allowThemeSourceRebase),
         @"livePersistenceAuditEnabled": @(repairLivePersistentRecords),
         @"livePersistenceAuditedApplications":
             @(livePersistenceAuditedApplications),
@@ -5059,60 +5090,89 @@ static NSDictionary<NSString *, id> *CNDRemixRunTransparencyFixOperation(
         return finished ?: @{};
     };
 
-    NSDictionary<NSString *, id> *mutationReport = runRedirect(operation);
+    BOOL apply = operation == CNDHailMaryImpRedirectOperationApply;
+    CNDHailMaryImpRedirectOperation desiredVerificationOperation = apply
+        ? CNDHailMaryImpRedirectOperationVerifyRedirected
+        : CNDHailMaryImpRedirectOperationVerifyOriginal;
+    CNDHailMaryImpRedirectOperation requiredBeforeVerificationOperation = apply
+        ? CNDHailMaryImpRedirectOperationVerifyOriginal
+        : CNDHailMaryImpRedirectOperationVerifyRedirected;
+    BOOL (^verificationConfirmed)(NSDictionary<NSString *, id> *) =
+        ^BOOL(NSDictionary<NSString *, id> *report) {
+        return [report[@"confirmed"] boolValue] &&
+            [report[@"kernelWritePrimitiveInvocationCount"]
+                unsignedIntegerValue] == 0;
+    };
+
+    NSDictionary<NSString *, id> *verificationReport =
+        runRedirect(desiredVerificationOperation);
+    BOOL requestedStateAlreadyConfirmed =
+        verificationConfirmed(verificationReport);
+    NSDictionary<NSString *, id> *beforeStateVerificationReport = @{};
+    BOOL requiredBeforeStateConfirmed = NO;
+    if (!requestedStateAlreadyConfirmed) {
+        beforeStateVerificationReport =
+            runRedirect(requiredBeforeVerificationOperation);
+        requiredBeforeStateConfirmed =
+            verificationConfirmed(beforeStateVerificationReport);
+    }
+
+    NSDictionary<NSString *, id> *mutationReport = @{};
     NSDictionary<NSString *, id> *permissionProbeReport = @{};
-    NSString *mutationResult = [mutationReport[@"result"]
-        isKindOfClass:NSString.class] ? mutationReport[@"result"] : @"";
-    BOOL permissionProofNeedsRefresh =
-        [mutationResult isEqualToString:@"refused-permission-proof-required"] ||
-        [mutationResult isEqualToString:
-            @"refused-permission-proof-identity-mismatch"];
-    if (permissionProofNeedsRefresh &&
-        [mutationReport[@"kernelWritePrimitiveInvocationCount"]
-            unsignedIntegerValue] == 0) {
-        log_user("[TRANSPARENCY_FIX] Refreshing the same-boot .34 identical-bytes permission proof before the guarded redirect.\n");
-        __block NSDictionary<NSString *, id> *finishedPermissionProbe = nil;
-        dispatch_semaphore_t permissionProbeDone =
-            dispatch_semaphore_create(0);
-        CNDHailMaryReadOnlyDataPageRunWithMode(
-            CNDHailMaryProofModeSpringBoardOnly,
-            ^(NSDictionary<NSString *, id> *report) {
-                finishedPermissionProbe = [report copy];
-                dispatch_semaphore_signal(permissionProbeDone);
-            });
-        dispatch_semaphore_wait(
-            permissionProbeDone, DISPATCH_TIME_FOREVER);
-        permissionProbeReport = finishedPermissionProbe ?: @{};
-        if ([permissionProbeReport[@"confirmed"] boolValue]) {
-            mutationReport = runRedirect(operation);
+    NSDictionary<NSString *, id> *postMutationVerificationReport = @{};
+    BOOL mutationAttempted = NO;
+    BOOL ok = requestedStateAlreadyConfirmed;
+    if (!ok && requiredBeforeStateConfirmed) {
+        mutationAttempted = YES;
+        mutationReport = runRedirect(operation);
+        NSString *mutationResult = [mutationReport[@"result"]
+            isKindOfClass:NSString.class] ? mutationReport[@"result"] : @"";
+        BOOL permissionProofNeedsRefresh =
+            [mutationResult isEqualToString:
+                @"refused-permission-proof-required"] ||
+            [mutationResult isEqualToString:
+                @"refused-permission-proof-identity-mismatch"];
+        if (permissionProofNeedsRefresh &&
+            [mutationReport[@"kernelWritePrimitiveInvocationCount"]
+                unsignedIntegerValue] == 0) {
+            log_user("[TRANSPARENCY_FIX] Refreshing the same-boot .34 identical-bytes permission proof before the guarded redirect.\n");
+            __block NSDictionary<NSString *, id> *finishedPermissionProbe = nil;
+            dispatch_semaphore_t permissionProbeDone =
+                dispatch_semaphore_create(0);
+            CNDHailMaryReadOnlyDataPageRunWithMode(
+                CNDHailMaryProofModeSpringBoardOnly,
+                ^(NSDictionary<NSString *, id> *report) {
+                    finishedPermissionProbe = [report copy];
+                    dispatch_semaphore_signal(permissionProbeDone);
+                });
+            dispatch_semaphore_wait(
+                permissionProbeDone, DISPATCH_TIME_FOREVER);
+            permissionProbeReport = finishedPermissionProbe ?: @{};
+            if ([permissionProbeReport[@"confirmed"] boolValue]) {
+                mutationReport = runRedirect(operation);
+            }
+        }
+
+        ok = [mutationReport[@"confirmed"] boolValue] ||
+            [mutationReport[@"mutationConfirmed"] boolValue];
+        if (!ok && [mutationReport[@"kernelWritePrimitiveInvocationCount"]
+                        unsignedIntegerValue] == 0) {
+            postMutationVerificationReport =
+                runRedirect(desiredVerificationOperation);
+            ok = verificationConfirmed(postMutationVerificationReport);
         }
     }
 
-    BOOL ok = [mutationReport[@"confirmed"] boolValue] ||
-        [mutationReport[@"mutationConfirmed"] boolValue];
-    NSDictionary<NSString *, id> *verificationReport = @{};
-    if (!ok && [mutationReport[@"kernelWritePrimitiveInvocationCount"]
-                    unsignedIntegerValue] == 0) {
-        CNDHailMaryImpRedirectOperation verifyOperation =
-            operation == CNDHailMaryImpRedirectOperationApply
-                ? CNDHailMaryImpRedirectOperationVerifyRedirected
-                : CNDHailMaryImpRedirectOperationVerifyOriginal;
-        __block NSDictionary<NSString *, id> *verified = nil;
-        dispatch_semaphore_t verifyDone = dispatch_semaphore_create(0);
-        CNDHailMaryImpRedirectRunWithMode(
-            CNDHailMaryProofModeSpringBoardOnly, verifyOperation,
-            ^(NSDictionary<NSString *, id> *report) {
-                verified = [report copy];
-                dispatch_semaphore_signal(verifyDone);
-            });
-        dispatch_semaphore_wait(verifyDone, DISPATCH_TIME_FOREVER);
-        verificationReport = verified ?: @{};
-        ok = [verificationReport[@"confirmed"] boolValue];
-    }
-
-    BOOL apply = operation == CNDHailMaryImpRedirectOperationApply;
     NSString *message = nil;
-    if (ok) {
+    if (requestedStateAlreadyConfirmed) {
+        message = apply
+            ? @"Transparency Fix was already active for this boot. No write was attempted; inspect the UI manually."
+            : @"Transparency Fix was already restored to stock. No write was attempted; inspect the UI manually.";
+    } else if (!requiredBeforeStateConfirmed) {
+        message = apply
+            ? @"Transparency Fix was left untouched because neither the exact redirected state nor the exact original before-state could be verified."
+            : @"Transparency Fix was left untouched because neither the exact original state nor the exact redirected before-state could be verified.";
+    } else if (ok) {
         message = apply
             ? @"Transparency Fix is active for this boot. No process was killed or restarted; inspect the UI manually."
             : @"Transparency Fix was restored to stock. No process was killed or restarted; inspect the UI manually.";
@@ -5121,17 +5181,49 @@ static NSDictionary<NSString *, id> *CNDRemixRunTransparencyFixOperation(
             ? mutationReport[@"message"]
             : @"Transparency Fix did not complete.";
     }
-    log_user("[TRANSPARENCY_FIX] operation=%s ok=%s translation-mode=springboard-only result=%s\n",
+    NSString *outcomeResult = nil;
+    if (requestedStateAlreadyConfirmed) {
+        outcomeResult = apply ? @"already-active" : @"already-restored";
+    } else if (!requiredBeforeStateConfirmed) {
+        outcomeResult = @"state-unverified";
+    } else if ([mutationReport[@"confirmed"] boolValue] ||
+               [mutationReport[@"mutationConfirmed"] boolValue]) {
+        outcomeResult = [mutationReport[@"result"]
+            isKindOfClass:NSString.class] ? mutationReport[@"result"] : nil;
+    } else if (verificationConfirmed(postMutationVerificationReport)) {
+        outcomeResult = [postMutationVerificationReport[@"result"]
+            isKindOfClass:NSString.class]
+                ? postMutationVerificationReport[@"result"] : nil;
+    } else {
+        outcomeResult = [mutationReport[@"result"]
+            isKindOfClass:NSString.class] ? mutationReport[@"result"] : nil;
+    }
+    log_user("[TRANSPARENCY_FIX] operation=%s ok=%s translation-mode=springboard-only result=%s mutation-attempted=%s\n",
         apply ? "apply" : "restore", ok ? "yes" : "no",
-        [mutationReport[@"result"] UTF8String] ?: "unknown");
+        outcomeResult.UTF8String ?: "unknown",
+        mutationAttempted ? "yes" : "no");
+    NSString *stage = ok
+        ? (requestedStateAlreadyConfirmed
+            ? (apply ? @"already-active" : @"already-restored")
+            : (apply ? @"active" : @"restored"))
+        : (!requiredBeforeStateConfirmed ? @"state-unverified" : @"failed");
     return CNDRemixCoordinatorResult(
-        ok, ok ? (apply ? @"active" : @"restored") : @"failed",
+        ok, stage,
         message,
         @{
             @"translationMode": @"springboard-only",
+            @"requestedStateAlreadyConfirmed":
+                @(requestedStateAlreadyConfirmed),
+            @"requiredBeforeStateConfirmed":
+                @(requiredBeforeStateConfirmed),
+            @"mutationAttempted": @(mutationAttempted),
             @"permissionProbeReport": permissionProbeReport,
             @"mutationReport": mutationReport,
             @"verificationReport": verificationReport,
+            @"beforeStateVerificationReport":
+                beforeStateVerificationReport,
+            @"postMutationVerificationReport":
+                postMutationVerificationReport,
             @"automaticProcessKillOrRestartCount": @0,
             @"postwriteProcessLifecycleMutationCount": @0,
             @"spotlightPresentationAttempted": @NO,
@@ -5156,6 +5248,110 @@ CNDRemixRunSpecialIconPresentationOperation(
 }
 
 static NSDictionary<NSString *, id> *
+CNDRemixObserveSpecialIconPresentationRoute(
+    CNDSpecialIconPresentationRoute route)
+{
+    __block NSDictionary<NSString *, id> *finished = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    CNDSpecialIconPresentationDispatchObserve(
+        route, CNDSpecialIconPresentationOperationVerifyRedirected,
+        ^(NSDictionary<NSString *, id> *report) {
+            finished = [report copy];
+            dispatch_semaphore_signal(done);
+        });
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    return finished ?: @{};
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixClassifySpecialIconPresentationRoute(
+    CNDSpecialIconPresentationRoute route,
+    NSString *component,
+    NSUInteger expectedTargetCount)
+{
+    NSDictionary<NSString *, id> *report =
+        CNDRemixObserveSpecialIconPresentationRoute(route);
+    NSArray<NSDictionary<NSString *, id> *> *targets =
+        [report[@"targets"] isKindOfClass:NSArray.class]
+            ? report[@"targets"] : @[];
+    NSString *result = [report[@"result"] isKindOfClass:NSString.class]
+        ? report[@"result"] : @"";
+    BOOL acceptedResult =
+        [result isEqualToString:
+            @"presentation-verify-redirected-confirmed"] ||
+        [result isEqualToString:
+            @"presentation-verify-redirected-mismatch"];
+    BOOL envelopeValid = acceptedResult &&
+        [report[@"route"] isEqualToString:component] &&
+        [report[@"operation"] isEqualToString:@"verify-redirected"] &&
+        [report[@"proofMode"] isEqualToString:@"springboard-only"] &&
+        [report[@"runtimeCacheIdentity"][@"verified"] boolValue] &&
+        [report[@"reportPersistence"]
+            isEqualToString:@"transient-not-retained"] &&
+        [report[@"kernelWritePrimitiveInvocationCount"]
+            unsignedIntegerValue] == 0 &&
+        [report[@"dispatchEntrySemanticMutationCount"]
+            unsignedIntegerValue] == 0 &&
+        [report[@"localReportWriteCount"] unsignedIntegerValue] == 0 &&
+        targets.count == expectedTargetCount;
+
+    NSMutableArray<NSString *> *originalEntries =
+        [NSMutableArray array];
+    NSMutableArray<NSString *> *redirectedEntries =
+        [NSMutableArray array];
+    NSMutableArray<NSString *> *unknownEntries =
+        [NSMutableArray array];
+    NSMutableSet<NSString *> *names = [NSMutableSet set];
+    if (envelopeValid) {
+        for (NSDictionary<NSString *, id> *target in targets) {
+            NSString *name = [target[@"name"]
+                isKindOfClass:NSString.class] ? target[@"name"] : nil;
+            NSString *state = [target[@"state"]
+                isKindOfClass:NSString.class] ? target[@"state"] : nil;
+            if (name.length == 0 || [names containsObject:name] ||
+                ![target[@"route"] isEqualToString:component]) {
+                envelopeValid = NO;
+                break;
+            }
+            [names addObject:name];
+            if ([state isEqualToString:@"original"]) {
+                [originalEntries addObject:name];
+            } else if ([state isEqualToString:@"redirected"]) {
+                [redirectedEntries addObject:name];
+            } else {
+                [unknownEntries addObject:name];
+            }
+        }
+    }
+    if (!envelopeValid || names.count != expectedTargetCount) {
+        [originalEntries removeAllObjects];
+        [redirectedEntries removeAllObjects];
+        [unknownEntries removeAllObjects];
+        [unknownEntries addObject:component ?: @"unknown-component"];
+    }
+
+    NSString *state = @"unknown";
+    if (unknownEntries.count == 0) {
+        if (originalEntries.count == expectedTargetCount) {
+            state = @"original";
+        } else if (redirectedEntries.count == expectedTargetCount) {
+            state = @"redirected";
+        } else if (originalEntries.count + redirectedEntries.count ==
+                   expectedTargetCount) {
+            state = @"mixed";
+        }
+    }
+    return @{
+        @"component": component ?: @"unknown-component",
+        @"state": state,
+        @"originalEntries": originalEntries,
+        @"redirectedEntries": redirectedEntries,
+        @"unknownEntries": unknownEntries,
+        @"report": report,
+    };
+}
+
+static NSDictionary<NSString *, id> *
 CNDRemixRunSpecialIconPresentationPermission(void)
 {
     __block NSDictionary<NSString *, id> *finished = nil;
@@ -5167,6 +5363,40 @@ CNDRemixRunSpecialIconPresentationPermission(void)
         });
     dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
     return finished ?: @{};
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixRunClockPresentationPermission(void)
+{
+    __block NSDictionary<NSString *, id> *permission = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    CNDClockPresentationDispatchPermissionRun(
+        ^(NSDictionary<NSString *, id> *report) {
+            permission = [report copy];
+            dispatch_semaphore_signal(semaphore);
+        });
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    return permission ?: @{
+        @"confirmed": @NO,
+        @"message": @"The Clock permission probe returned no report.",
+    };
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixRunCalendarPresentationPermission(void)
+{
+    __block NSDictionary<NSString *, id> *permission = nil;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    CNDCalendarPresentationDispatchPermissionRun(
+        ^(NSDictionary<NSString *, id> *report) {
+            permission = [report copy];
+            dispatch_semaphore_signal(semaphore);
+        });
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    return permission ?: @{
+        @"confirmed": @NO,
+        @"message": @"The Calendar permission probe returned no report.",
+    };
 }
 
 static BOOL CNDRemixSpecialIconPresentationConfirmed(
@@ -5431,6 +5661,678 @@ static NSDictionary<NSString *, id> *CNDRemixRunIconFixesApply(void)
         });
 }
 
+static NSDictionary<NSString *, id> *
+CNDRemixRunAppLibraryLivePolicySync(BOOL expectedFlatPolicy,
+                                    NSString *source)
+{
+    pid_t springBoardPID = settings_current_springboard_pid();
+    NSDictionary<NSString *, id> *raw = springBoardPID > 1
+        ? CNDIconServicesConsumerHookSyncAppLibraryFlatPolicyForPID(
+            springBoardPID)
+        : @{
+            @"ok": @NO,
+            @"stage": @"process-identity",
+            @"message": @"The exact live SpringBoard PID could not be resolved after Icon Fix verification.",
+            @"desiredFlatPolicy": @NO,
+        };
+    NSMutableDictionary<NSString *, id> *result =
+        [raw mutableCopy] ?: [NSMutableDictionary dictionary];
+    BOOL desiredStateVerified =
+        [raw[@"desiredFlatPolicy"] boolValue] == expectedFlatPolicy;
+    BOOL ok = [raw[@"ok"] boolValue] && desiredStateVerified;
+    result[@"ok"] = @(ok);
+    result[@"expectedFlatPolicy"] = @(expectedFlatPolicy);
+    result[@"desiredStateVerified"] = @(desiredStateVerified);
+    result[@"appearanceEvidenceClass"] = @"manual-inspection-required";
+    if ([raw[@"ok"] boolValue] && !desiredStateVerified) {
+        result[@"stage"] = @"manager-policy-mismatch";
+        result[@"message"] = [NSString stringWithFormat:
+            @"The live manager policy was %@ after the dispatch route required %@.",
+            [raw[@"desiredFlatPolicy"] boolValue] ? @"flat" : @"original",
+            expectedFlatPolicy ? @"flat" : @"original"];
+    }
+    log_user("[APP_LIBRARY_POLICY_SYNC] source=%s pid=%d expected=%s manager=%s controllers=%lu already=%lu configured=%lu changed=%lu verified=%lu identity=%s closed=%s result=%s\n",
+        source.UTF8String ?: "unknown",
+        springBoardPID,
+        expectedFlatPolicy ? "flat" : "original",
+        [raw[@"desiredFlatPolicy"] boolValue] ? "flat" : "original",
+        (unsigned long)[raw[@"libraryControllerCount"] unsignedIntegerValue],
+        (unsigned long)[raw[@"alreadyMatchingControllerCount"]
+            unsignedIntegerValue],
+        (unsigned long)[raw[@"configurationCallCount"] unsignedIntegerValue],
+        (unsigned long)[raw[@"changedControllerCount"] unsignedIntegerValue],
+        (unsigned long)[raw[@"verifiedControllerCount"] unsignedIntegerValue],
+        [raw[@"finalIdentityStable"] boolValue] ? "stable" : "changed",
+        [raw[@"closed"] boolValue] ? "yes" : "no",
+        ok ? "verified" : "failed");
+    return result;
+}
+
+typedef NSDictionary<NSString *, id> * _Nonnull
+    (^CNDRemixIconFixPermissionRunner)(void);
+
+static NSDictionary<NSString *, id> *
+CNDRemixApplySpecialIconFixComponent(
+    CNDSpecialIconPresentationRoute route,
+    NSString *component,
+    CNDRemixIconFixPermissionRunner permissionRunner)
+{
+    NSDictionary<NSString *, id> *verification =
+        CNDRemixRunSpecialIconPresentationOperation(
+            route,
+            CNDSpecialIconPresentationOperationVerifyRedirected);
+    if (CNDRemixSpecialIconPresentationConfirmed(verification)) {
+        return CNDRemixCoordinatorResult(
+            YES, @"already-redirected",
+            [NSString stringWithFormat:
+                @"The %@ Icon Fix component was already redirected.",
+                component],
+            @{
+                @"component": component,
+                @"verification": verification,
+                @"mutationAttempted": @NO,
+            });
+    }
+
+    NSDictionary<NSString *, id> *permission = permissionRunner
+        ? permissionRunner() : @{};
+    if (![permission[@"confirmed"] boolValue]) {
+        return CNDRemixCoordinatorResult(
+            NO, @"permission-failed",
+            [permission[@"message"] isKindOfClass:NSString.class]
+                ? permission[@"message"]
+                : [NSString stringWithFormat:
+                    @"The %@ route-scoped permission transaction failed.",
+                    component],
+            @{
+                @"component": component,
+                @"verification": verification,
+                @"permission": permission,
+                @"mutationAttempted": @NO,
+            });
+    }
+
+    NSDictionary<NSString *, id> *mutation =
+        CNDRemixRunSpecialIconPresentationOperation(
+            route, CNDSpecialIconPresentationOperationApply);
+    BOOL confirmed =
+        CNDRemixSpecialIconPresentationConfirmed(mutation);
+    return CNDRemixCoordinatorResult(
+        confirmed, confirmed ? @"repaired" : @"mutation-failed",
+        confirmed
+            ? [NSString stringWithFormat:
+                @"The %@ Icon Fix component was redirected and verified.",
+                component]
+            : ([mutation[@"message"] isKindOfClass:NSString.class]
+                ? mutation[@"message"]
+                : [NSString stringWithFormat:
+                    @"The %@ redirect did not verify.", component]),
+        @{
+            @"component": component,
+            @"verification": verification,
+            @"permission": permission,
+            @"mutation": mutation,
+            @"mutationAttempted": @YES,
+        });
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixRepairIconFixComponents(NSArray<NSString *> *requestedComponents)
+{
+    if (NSThread.isMainThread) {
+        return CNDRemixCoordinatorResult(
+            NO, @"main-thread-refused",
+            @"Targeted Icon Fix repair must run off the main thread.", nil);
+    }
+    NSString *supportReason = nil;
+    if (!CNDHailMaryImpRedirectIsSupported(&supportReason) ||
+        !CNDSpecialIconPresentationDispatchProbeIsSupported(
+            &supportReason)) {
+        return CNDRemixCoordinatorResult(
+            NO, @"unsupported", supportReason ?:
+                @"Targeted Icon Fix repair is unsupported.", nil);
+    }
+    if (!kexploit_krw_ready()) {
+        return CNDRemixCoordinatorResult(
+            NO, @"krw-unavailable",
+            @"The existing validated kernel session is required for targeted Icon Fix repair.",
+            @{ @"krwLifecyclePolicy":
+                @"existing-validated-generation-only" });
+    }
+
+    NSArray<NSString *> *canonicalOrder = @[
+        @"hail-mary-transparency", @"clock", @"calendar",
+        @"switcher", @"app-library-miniatures",
+    ];
+    NSSet<NSString *> *allowed = [NSSet setWithArray:canonicalOrder];
+    NSMutableSet<NSString *> *requested = [NSMutableSet set];
+    for (id candidate in requestedComponents ?: @[]) {
+        if (![candidate isKindOfClass:NSString.class] ||
+            ![allowed containsObject:candidate]) {
+            return CNDRemixCoordinatorResult(
+                NO, @"invalid-component",
+                @"Targeted Icon Fix repair received an unknown component. No write was attempted.",
+                @{ @"requestedComponents": requestedComponents ?: @[] });
+        }
+        [requested addObject:candidate];
+    }
+    if (requested.count == 0) {
+        return CNDRemixCoordinatorResult(
+            YES, @"nothing-to-repair",
+            @"No requested Icon Fix component required repair.",
+            @{
+                @"requestedComponents": @[],
+                @"repairedComponents": @[],
+                @"failedComponents": @[],
+            });
+    }
+
+    NSMutableDictionary<NSString *, NSDictionary<NSString *, id> *> *reports =
+        [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *repaired = [NSMutableArray array];
+    NSMutableArray<NSString *> *failed = [NSMutableArray array];
+    for (NSString *component in canonicalOrder) {
+        if (![requested containsObject:component]) continue;
+        NSDictionary<NSString *, id> *result = nil;
+        if ([component isEqualToString:@"hail-mary-transparency"]) {
+            result = CNDRemixRunTransparencyFixOperation(
+                CNDHailMaryImpRedirectOperationApply);
+        } else if ([component isEqualToString:@"clock"]) {
+            result = CNDRemixApplySpecialIconFixComponent(
+                CNDSpecialIconPresentationRouteClock, component,
+                ^NSDictionary<NSString *, id> *{
+                    return CNDRemixRunClockPresentationPermission();
+                });
+        } else if ([component isEqualToString:@"calendar"]) {
+            result = CNDRemixApplySpecialIconFixComponent(
+                CNDSpecialIconPresentationRouteCalendar, component,
+                ^NSDictionary<NSString *, id> *{
+                    return CNDRemixRunCalendarPresentationPermission();
+                });
+        } else if ([component isEqualToString:@"switcher"]) {
+            result = CNDRemixApplySpecialIconFixComponent(
+                CNDSpecialIconPresentationRouteSwitcher, component,
+                ^NSDictionary<NSString *, id> *{
+                    return CNDRemixRunSwitcherPresentationPermission();
+                });
+        } else if ([component isEqualToString:
+                    @"app-library-miniatures"]) {
+            result = CNDRemixApplySpecialIconFixComponent(
+                CNDSpecialIconPresentationRouteAppLibraryMiniatures,
+                component, ^NSDictionary<NSString *, id> *{
+                    return CNDRemixRunAppLibraryMiniaturePresentationPermission();
+                });
+        }
+        result = result ?: CNDRemixCoordinatorResult(
+            NO, @"missing-result",
+            @"The targeted Icon Fix component returned no result.", nil);
+        reports[component] = result;
+        if ([result[@"ok"] boolValue]) {
+            [repaired addObject:component];
+        } else {
+            [failed addObject:component];
+        }
+    }
+
+    /* The retained physical cache-rebuild experiment completed but did not
+     * propagate the changed flat-image policy into an already-materialized
+     * App Library category stack. When either policy input was repaired,
+     * re-run the manager's stock bounded library-controller configuration
+     * path once. This covers both Manual Icon Fix and Fixer Upper without a
+     * view-tree walk, broad relayout, or process restart. */
+    BOOL shouldSyncAppLibraryPolicy =
+        [repaired containsObject:@"hail-mary-transparency"] ||
+        [repaired containsObject:@"app-library-miniatures"];
+    NSDictionary<NSString *, id> *livePolicySync = @{};
+    BOOL livePolicySyncVerified = !shouldSyncAppLibraryPolicy;
+    if (shouldSyncAppLibraryPolicy) {
+        livePolicySync = CNDRemixRunAppLibraryLivePolicySync(
+            YES, @"icon-fix-repair");
+        livePolicySyncVerified = [livePolicySync[@"ok"] boolValue];
+
+        NSString *accountabilityComponent =
+            [requested containsObject:@"app-library-miniatures"]
+                ? @"app-library-miniatures" : @"hail-mary-transparency";
+        NSMutableDictionary<NSString *, id> *componentReport =
+            [reports[accountabilityComponent] mutableCopy] ?:
+                [NSMutableDictionary dictionary];
+        componentReport[@"livePolicySync"] = livePolicySync;
+        componentReport[@"livePolicySyncAttempted"] = @YES;
+        componentReport[@"livePolicySyncVerified"] =
+            @(livePolicySyncVerified);
+        componentReport[@"appLibraryConsumerRestartRequired"] =
+            @(!livePolicySyncVerified);
+        if (!livePolicySyncVerified) {
+            componentReport[@"ok"] = @NO;
+            componentReport[@"stage"] = @"live-policy-sync-failed";
+            componentReport[@"message"] = [NSString stringWithFormat:
+                @"The dispatch component verified, but the live App Library policy sync failed: %@",
+                [livePolicySync[@"message"] isKindOfClass:NSString.class]
+                    ? livePolicySync[@"message"] : @"unknown failure"];
+            [repaired removeObject:accountabilityComponent];
+            if (![failed containsObject:accountabilityComponent]) {
+                [failed addObject:accountabilityComponent];
+            }
+        }
+        reports[accountabilityComponent] = componentReport;
+    }
+
+    BOOL ok = failed.count == 0;
+    log_user("[ICON_FIXES] targeted repair repaired=%s failed=%s "
+             "unrequested-components-never-mutated=yes\n",
+             [repaired componentsJoinedByString:@","].UTF8String ?: "none",
+             [failed componentsJoinedByString:@","].UTF8String ?: "none");
+    return CNDRemixCoordinatorResult(
+        ok, ok ? @"targeted-repair-complete" : @"targeted-repair-partial",
+        ok
+            ? @"Every requested Icon Fix component was independently repaired or already redirected."
+            : @"Some requested Icon Fix components failed independently; successful repairs were retained and unrequested components were untouched.",
+        @{
+            @"requestedComponents": requestedComponents ?: @[],
+            @"repairedComponents": repaired,
+            @"failedComponents": failed,
+            @"componentReports": reports,
+            @"repairAdmissionPolicy": @"per-component-exact-stock-only",
+            @"coordinatorRollbackAttempted": @NO,
+            @"successfulComponentsRemainAsCompleted": @YES,
+            @"unknownComponentsMutationCount": @0,
+            @"automaticProcessKillOrRestartCount": @0,
+            @"livePolicySyncAttempted": @(shouldSyncAppLibraryPolicy),
+            @"livePolicySyncVerified": @(livePolicySyncVerified),
+            @"livePolicySync": livePolicySync,
+            @"appLibraryConsumerRestartRequired":
+                @(shouldSyncAppLibraryPolicy && !livePolicySyncVerified),
+            @"implementationEvidenceClass": @"Implemented",
+        });
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixRunManualIconFixesIndependently(void)
+{
+    NSArray<NSString *> *components = @[
+        @"hail-mary-transparency", @"clock", @"calendar", @"switcher",
+        @"app-library-miniatures",
+    ];
+    NSDictionary<NSString *, id> *raw =
+        CNDRemixRepairIconFixComponents(components);
+    NSMutableDictionary<NSString *, id> *result =
+        [raw isKindOfClass:NSDictionary.class]
+            ? [raw mutableCopy] : [NSMutableDictionary dictionary];
+    BOOL ok = [result[@"ok"] boolValue];
+    NSDictionary<NSString *, NSDictionary<NSString *, id> *> *reports =
+        [result[@"componentReports"] isKindOfClass:NSDictionary.class]
+            ? result[@"componentReports"] : @{};
+    BOOL allComponentsAttempted = YES;
+    for (NSString *component in components) {
+        NSDictionary<NSString *, id> *report = reports[component] ?: @{};
+        if (report.count == 0) allComponentsAttempted = NO;
+        NSDictionary<NSString *, id> *permission =
+            [report[@"permission"] isKindOfClass:NSDictionary.class]
+                ? report[@"permission"] : @{};
+        NSDictionary<NSString *, id> *mutation =
+            [report[@"mutation"] isKindOfClass:NSDictionary.class]
+                ? report[@"mutation"] : @{};
+        NSString *message = [report[@"message"] isKindOfClass:NSString.class]
+            ? report[@"message"] : @"No component report was returned.";
+        NSString *stage = [report[@"stage"] isKindOfClass:NSString.class]
+            ? report[@"stage"] : @"not-attempted";
+        NSString *permissionResult =
+            [permission[@"result"] isKindOfClass:NSString.class]
+                ? permission[@"result"] : @"not-required";
+        NSString *mutationResult =
+            [mutation[@"result"] isKindOfClass:NSString.class]
+                ? mutation[@"result"] : @"not-reported";
+        log_user("[MANUAL_ICON_FIX] component=%s ok=%s stage=%s "
+                 "permission=%s mutation=%s detail=%s\n",
+                 component.UTF8String ?: "unknown",
+                 [report[@"ok"] boolValue] ? "yes" : "no",
+                 stage.UTF8String ?: "not-attempted",
+                 permissionResult.UTF8String ?: "not-required",
+                 mutationResult.UTF8String ?: "not-reported",
+                 message.UTF8String ?: "");
+    }
+    if (allComponentsAttempted) {
+        result[@"stage"] = ok
+            ? @"manual-icon-fixes-complete" : @"manual-icon-fixes-partial";
+        result[@"message"] = ok
+            ? @"Manual Icon Fix independently confirmed or applied Hail Mary, Clock, Calendar, Switcher, and App Library Miniatures. The verified App Library flat policy was pushed through SpringBoard's live stock controller path without a restart; inspect the existing 2×2 miniatures manually. Other presentation components still adopt fully at the next normal SpringBoard restart."
+            : @"Manual Icon Fix attempted every component, including App Library Miniatures. Some components failed independently; successful components were retained. Inspect the per-component log lines.";
+    }
+    result[@"executionOrder"] = components;
+    result[@"repairAdmissionPolicy"] =
+        @"manual-all-components-independent-exact-guarded";
+    result[@"manualRequestedAllComponents"] = @YES;
+    result[@"allComponentsAttempted"] = @(allComponentsAttempted);
+    result[@"appLibraryAttempted"] =
+        @(reports[@"app-library-miniatures"] != nil);
+    result[@"successfulComponentsRemainAsCompleted"] = @YES;
+    result[@"automaticProcessKillOrRestartCount"] = @0;
+    result[@"consumerRestartRequired"] = @YES;
+    result[@"appLibraryConsumerRestartRequired"] =
+        raw[@"appLibraryConsumerRestartRequired"] ?: @YES;
+    result[@"appLibraryAppearanceEvidenceClass"] =
+        @"manual-inspection-required";
+    result[@"respringRecommended"] = @NO;
+    NSArray<NSString *> *repaired =
+        [result[@"repairedComponents"] isKindOfClass:NSArray.class]
+            ? result[@"repairedComponents"] : @[];
+    NSArray<NSString *> *failed =
+        [result[@"failedComponents"] isKindOfClass:NSArray.class]
+            ? result[@"failedComponents"] : @[];
+    log_user("[MANUAL_ICON_FIX] verdict=%s repaired=%s failed=%s "
+             "app-library-attempted=%s automatic-respring=no\n",
+             ok ? "complete" : (allComponentsAttempted
+                ? "partial" : "preflight-failed"),
+             [repaired componentsJoinedByString:@","].UTF8String ?: "none",
+             [failed componentsJoinedByString:@","].UTF8String ?: "none",
+             reports[@"app-library-miniatures"] ? "yes" : "no");
+    return result;
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixObserveHailMaryIconFix(
+    CNDHailMaryImpRedirectOperation operation)
+{
+    __block NSDictionary<NSString *, id> *finished = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    CNDHailMaryImpRedirectObserveWithMode(
+        CNDHailMaryProofModeSpringBoardOnly, operation,
+        ^(NSDictionary<NSString *, id> *report) {
+            finished = [report copy];
+            dispatch_semaphore_signal(done);
+        });
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    return finished ?: @{};
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixClassifyHailMaryIconFix(void)
+{
+    NSDictionary<NSString *, id> *redirected =
+        CNDRemixObserveHailMaryIconFix(
+            CNDHailMaryImpRedirectOperationVerifyRedirected);
+    NSDictionary<NSString *, id> *original = @{};
+    NSString *state = @"unknown";
+    BOOL redirectedSafe = [redirected[@"confirmed"] boolValue] &&
+        [redirected[@"kernelWritePrimitiveInvocationCount"]
+            unsignedIntegerValue] == 0 &&
+        [redirected[@"localReportWriteCount"] unsignedIntegerValue] == 0;
+    if (redirectedSafe) {
+        state = @"redirected";
+    } else {
+        original = CNDRemixObserveHailMaryIconFix(
+            CNDHailMaryImpRedirectOperationVerifyOriginal);
+        BOOL originalSafe = [original[@"confirmed"] boolValue] &&
+            [original[@"kernelWritePrimitiveInvocationCount"]
+                unsignedIntegerValue] == 0 &&
+            [original[@"localReportWriteCount"] unsignedIntegerValue] == 0;
+        if (originalSafe) state = @"original";
+    }
+    return @{
+        @"component": @"hail-mary-transparency",
+        @"state": state,
+        @"originalEntries": [state isEqualToString:@"original"]
+            ? @[@"hail-mary-transparency"] : @[],
+        @"redirectedEntries": [state isEqualToString:@"redirected"]
+            ? @[@"hail-mary-transparency"] : @[],
+        @"unknownEntries": [state isEqualToString:@"unknown"]
+            ? @[@"hail-mary-transparency"] : @[],
+        @"report": @{
+            @"redirectedObservation": redirected,
+            @"originalObservation": original,
+        },
+    };
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixRetryIconFixClassification(
+    NSDictionary<NSString *, id> *classification)
+{
+    NSString *component = classification[@"component"];
+    if (![classification[@"state"] isEqualToString:@"unknown"]) {
+        return classification;
+    }
+    [NSThread sleepForTimeInterval:0.25];
+    if ([component isEqualToString:@"hail-mary-transparency"]) {
+        return CNDRemixClassifyHailMaryIconFix();
+    }
+    if ([component isEqualToString:@"clock"]) {
+        return CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteClock, @"clock", 1);
+    }
+    if ([component isEqualToString:@"calendar"]) {
+        return CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteCalendar, @"calendar", 3);
+    }
+    if ([component isEqualToString:@"switcher"]) {
+        return CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteSwitcher, @"switcher", 2);
+    }
+    if ([component isEqualToString:@"app-library-miniatures"]) {
+        return CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteAppLibraryMiniatures,
+            @"app-library-miniatures", 1);
+    }
+    return classification;
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixReduceIconFixClassifications(
+    NSArray<NSDictionary<NSString *, id> *> *classifications,
+    NSUInteger classificationRetryCount)
+{
+    NSMutableDictionary<NSString *, NSString *> *componentStates =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSDictionary *> *componentReports =
+        [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *revertedComponents =
+        [NSMutableArray array];
+    NSMutableArray<NSString *> *revertedEntries = [NSMutableArray array];
+    NSMutableArray<NSString *> *redirectedEntries = [NSMutableArray array];
+    NSMutableArray<NSString *> *unknownComponents = [NSMutableArray array];
+    NSMutableArray<NSString *> *unknownEntries = [NSMutableArray array];
+    for (NSDictionary<NSString *, id> *classification in classifications) {
+        NSString *component = classification[@"component"];
+        NSString *state = classification[@"state"];
+        componentStates[component] = state;
+        componentReports[component] = classification[@"report"] ?: @{};
+        NSArray<NSString *> *componentOriginal =
+            classification[@"originalEntries"] ?: @[];
+        NSArray<NSString *> *componentRedirected =
+            classification[@"redirectedEntries"] ?: @[];
+        NSArray<NSString *> *componentUnknown =
+            classification[@"unknownEntries"] ?: @[];
+        [revertedEntries addObjectsFromArray:componentOriginal];
+        [redirectedEntries addObjectsFromArray:componentRedirected];
+        [unknownEntries addObjectsFromArray:componentUnknown];
+        if (componentOriginal.count > 0) {
+            [revertedComponents addObject:component];
+        }
+        if (componentUnknown.count > 0 ||
+            [state isEqualToString:@"unknown"]) {
+            [unknownComponents addObject:component];
+        }
+    }
+
+    NSUInteger expectedGuardCount = 8;
+    NSUInteger classifiedGuardCount =
+        revertedEntries.count + redirectedEntries.count;
+    BOOL allClassified = unknownComponents.count == 0 &&
+        unknownEntries.count == 0 &&
+        classifiedGuardCount == expectedGuardCount;
+    BOOL needsRepair = revertedEntries.count > 0;
+    NSMutableDictionary<NSString *, id> *details = [@{
+        @"needsRepair": @(needsRepair),
+        @"repairAllowed": @(needsRepair),
+        @"allComponentsClassified": @(allClassified),
+        @"componentStates": componentStates,
+        @"componentReports": componentReports,
+        @"revertedComponents": revertedComponents,
+        @"revertedEntries": revertedEntries,
+        @"redirectedEntries": redirectedEntries,
+        @"unknownComponents": unknownComponents,
+        @"unknownEntries": unknownEntries,
+        @"guardCountExpected": @(expectedGuardCount),
+        @"guardCountClassified": @(classifiedGuardCount),
+        @"classificationRetryCount": @(classificationRetryCount),
+        @"kernelWritePrimitiveInvocationCount": @0,
+        @"dispatchEntrySemanticMutationCount": @0,
+        @"localReportWriteCount": @0,
+        @"auditCoverage": @"all-icon-fix-exact-guards",
+        @"krwLifecyclePolicy": @"existing-validated-generation-only",
+        @"runtimeEvidenceRetention": @"transient-not-retained",
+        @"implementationEvidenceClass": @"Implemented",
+        @"repairAdmissionPolicy": @"per-component-exact-stock-only",
+    } mutableCopy];
+    if (needsRepair) {
+        return CNDRemixCoordinatorResult(
+            YES, allClassified
+                ? @"icon-fix-stock-reversions-confirmed"
+                : @"icon-fix-partial-classification-stock-reversions-confirmed",
+            [NSString stringWithFormat:
+                @"Fixer Upper proved %lu exact stock Icon Fix guard%@ across %@. Unknown components will be left untouched%@.",
+                (unsigned long)revertedEntries.count,
+                revertedEntries.count == 1 ? @"" : @"s",
+                [revertedComponents componentsJoinedByString:@", "],
+                unknownComponents.count > 0
+                    ? [NSString stringWithFormat:@": %@",
+                        [unknownComponents componentsJoinedByString:@", "]]
+                    : @""],
+            details);
+    }
+    if (!allClassified) {
+        return CNDRemixCoordinatorResult(
+            NO, @"icon-fix-guard-state-unverified",
+            @"Fixer Upper could not classify one or more Icon Fix components after one retry. No unproven component was mutated.",
+            details);
+    }
+    return CNDRemixCoordinatorResult(
+        YES, @"icon-fix-guards-confirmed",
+        @"Fixer Upper confirmed all eight exact Icon Fix guards remain redirected.",
+        details);
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixCollectIconFixGuardAudit(void)
+{
+    NSArray<NSDictionary<NSString *, id> *> *initialClassifications = @[
+        CNDRemixClassifyHailMaryIconFix(),
+        CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteClock, @"clock", 1),
+        CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteCalendar, @"calendar", 3),
+        CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteSwitcher, @"switcher", 2),
+        CNDRemixClassifySpecialIconPresentationRoute(
+            CNDSpecialIconPresentationRouteAppLibraryMiniatures,
+            @"app-library-miniatures", 1),
+    ];
+    NSMutableArray<NSDictionary<NSString *, id> *> *classifications =
+        [NSMutableArray arrayWithCapacity:initialClassifications.count];
+    NSUInteger classificationRetryCount = 0;
+    for (NSDictionary<NSString *, id> *initial in initialClassifications) {
+        NSDictionary<NSString *, id> *classification = initial;
+        if ([initial[@"state"] isEqualToString:@"unknown"]) {
+            classification = CNDRemixRetryIconFixClassification(initial);
+            classificationRetryCount++;
+        }
+        [classifications addObject:classification];
+    }
+    return CNDRemixReduceIconFixClassifications(
+        classifications, classificationRetryCount);
+}
+
+static NSDictionary<NSString *, id> *
+CNDRemixAuditIconFixGuards(void)
+{
+    if (NSThread.isMainThread) {
+        return CNDRemixCoordinatorResult(
+            NO, @"main-thread-refused",
+            @"Fixer Upper's Icon Fix audit must run off the main thread.",
+            @{
+                @"needsRepair": @NO,
+                @"repairAllowed": @NO,
+                @"kernelWritePrimitiveInvocationCount": @0,
+                @"localReportWriteCount": @0,
+            });
+    }
+
+    NSString *supportReason = nil;
+    if (!CNDHailMaryImpRedirectIsSupported(&supportReason) ||
+        !CNDSpecialIconPresentationDispatchProbeIsSupported(
+            &supportReason)) {
+        return CNDRemixCoordinatorResult(
+            NO, @"unsupported", supportReason ?:
+                @"Fixer Upper's complete Icon Fix audit is unsupported.",
+            @{
+                @"needsRepair": @NO,
+                @"repairAllowed": @NO,
+                @"kernelWritePrimitiveInvocationCount": @0,
+                @"localReportWriteCount": @0,
+            });
+    }
+    if (!kexploit_krw_ready()) {
+        return CNDRemixCoordinatorResult(
+            NO, @"krw-unavailable",
+            @"Fixer Upper waits for the existing validated kernel session; it never starts a background acquisition.",
+            @{
+                @"needsRepair": @NO,
+                @"repairAllowed": @NO,
+                @"kernelWritePrimitiveInvocationCount": @0,
+                @"localReportWriteCount": @0,
+            });
+    }
+    NSDictionary<NSString *, id> *rawAudit =
+        CNDRemixCollectIconFixGuardAudit();
+    NSMutableDictionary<NSString *, id> *audit =
+        [rawAudit mutableCopy] ?: [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *repairComponents =
+        [audit[@"revertedComponents"] isKindOfClass:NSArray.class]
+            ? [audit[@"revertedComponents"] mutableCopy]
+            : [NSMutableArray array];
+    NSDictionary<NSString *, NSString *> *componentStates =
+        [audit[@"componentStates"] isKindOfClass:NSDictionary.class]
+            ? audit[@"componentStates"] : @{};
+    BOOL appLibraryDispatchRedirected =
+        [componentStates[@"app-library-miniatures"]
+            isEqualToString:@"redirected"];
+    if (appLibraryDispatchRedirected) {
+        NSDictionary<NSString *, id> *livePolicySync =
+            CNDRemixRunAppLibraryLivePolicySync(
+                YES, @"fixer-upper-audit");
+        BOOL livePolicyVerified = [livePolicySync[@"ok"] boolValue];
+        audit[@"livePolicySync"] = livePolicySync;
+        audit[@"livePolicySyncAttempted"] = @YES;
+        audit[@"livePolicySyncVerified"] = @(livePolicyVerified);
+        audit[@"appLibraryConsumerRestartRequired"] =
+            @(!livePolicyVerified);
+        if (!livePolicyVerified) {
+            if (![repairComponents containsObject:
+                    @"app-library-miniatures"]) {
+                [repairComponents addObject:@"app-library-miniatures"];
+            }
+            audit[@"ok"] = @YES;
+            audit[@"needsRepair"] = @YES;
+            audit[@"repairAllowed"] = @YES;
+            audit[@"stage"] = @"app-library-live-policy-repair-required";
+            audit[@"message"] = [NSString stringWithFormat:
+                @"The App Library dispatch guard is redirected, but its live controller policy did not verify: %@",
+                [livePolicySync[@"message"] isKindOfClass:NSString.class]
+                    ? livePolicySync[@"message"] : @"unknown failure"];
+        } else if ([livePolicySync[@"configurationCallCount"]
+                       unsignedIntegerValue] > 0) {
+            audit[@"stage"] = @"icon-fix-guards-confirmed-live-policy-synced";
+            audit[@"message"] = @"Fixer Upper confirmed all exact Icon Fix guards and propagated the stale App Library flat policy through SpringBoard's live stock controller path.";
+        }
+    } else {
+        audit[@"livePolicySyncAttempted"] = @NO;
+        audit[@"livePolicySyncVerified"] = @NO;
+        audit[@"appLibraryConsumerRestartRequired"] = @YES;
+    }
+    audit[@"repairComponents"] = repairComponents;
+    return audit;
+}
+
 static NSDictionary<NSString *, id> *CNDRemixRunIconFixesRestore(void)
 {
     if (NSThread.isMainThread) {
@@ -5642,6 +6544,22 @@ static NSDictionary<NSString *, id> *CNDRemixRunIconFixesRestore(void)
 + (NSDictionary<NSString *, id> *)applyIconFixes
 {
     return CNDRemixRunIconFixesApply();
+}
+
++ (NSDictionary<NSString *, id> *)applyIconFixesIndependently
+{
+    return CNDRemixRunManualIconFixesIndependently();
+}
+
++ (NSDictionary<NSString *, id> *)auditIconFixGuards
+{
+    return CNDRemixAuditIconFixGuards();
+}
+
++ (NSDictionary<NSString *, id> *)repairIconFixComponents:
+    (NSArray<NSString *> *)components
+{
+    return CNDRemixRepairIconFixComponents(components);
 }
 
 + (NSDictionary<NSString *, id> *)restoreIconFixes
@@ -7134,7 +8052,7 @@ static NSDictionary *CNDRemixCompareAppliedAuditRecords(
             }
         }
         raw = CNDRemixApplyIconServicesTheme(
-            target, NO, YES, NO, NO, nil, nil);
+            target, NO, YES, NO, NO, NO, nil, nil);
     } @finally {
         r_settle_us(previousSettleUS);
     }
@@ -7694,13 +8612,116 @@ static NSDictionary *CNDRemixCompareAppliedAuditRecords(
     NSDictionary<NSString *, id> *result = nil;
     @try {
         result = CNDRemixApplyIconServicesTheme(
-            nil, YES, NO, NO, NO, progress, cancellation);
+            nil, YES, NO, NO, NO, NO, progress, cancellation);
     } @finally {
         r_settle_us(previousSettleUS);
     }
     result = result ?: CNDRemixCoordinatorResult(
         NO, @"iconservices", @"The IconServices batch ended without a result.", nil);
     return CNDRemixResultByAddingElapsedTime(result, startedAt, @"Apply");
+}
+
++ (NSDictionary<NSString *, id> *)applySelectedThemeUpdateWithProgress:
+    (CNDSnowBoardRemixProgress)progress
+    cancellation:(CNDSnowBoardRemixCancellation)cancellation
+{
+    NSTimeInterval startedAt = NSProcessInfo.processInfo.systemUptime;
+    NSDictionary<NSString *, NSData *> *theme =
+        CNDRemixNormalizedThemeLookup(settings_sbl_selected_theme_data());
+    if (theme.count == 0) {
+        return CNDRemixResultByAddingElapsedTime(
+            CNDRemixCoordinatorResult(
+                NO, @"theme", @"Select or download a theme revision first.",
+                @{ @"operationMode": @"theme-update" }),
+            startedAt, @"Theme Update");
+    }
+
+    NSMutableSet<NSString *> *removedIdentifiers = [NSMutableSet set];
+    for (NSDictionary *journal in CNDRemixIconServicesJournals()) {
+        NSString *bundleIdentifier = [journal[@"bundleIdentifier"]
+            isKindOfClass:NSString.class]
+            ? journal[@"bundleIdentifier"] : nil;
+        if (bundleIdentifier.length == 0 ||
+            CNDRemixIsSupportedPseudoBundleIdentifier(bundleIdentifier) ||
+            theme[bundleIdentifier.lowercaseString] != nil) {
+            continue;
+        }
+        [removedIdentifiers addObject:bundleIdentifier];
+    }
+
+    uint32_t previousSettleUS = r_settle_us(0);
+    NSDictionary<NSString *, id> *removedResult = @{
+        @"ok": @YES,
+        @"stage": @"not-required",
+        @"message": @"The new theme revision did not remove any active app icons.",
+    };
+    NSDictionary<NSString *, id> *raw = nil;
+    @try {
+        if (removedIdentifiers.count > 0) {
+            removedResult = CNDRemixRestoreIconServicesJournals(
+                removedIdentifiers, NO, progress, cancellation);
+        }
+        if ([removedResult[@"ok"] boolValue]) {
+            raw = CNDRemixApplyIconServicesTheme(
+                nil, YES, NO, NO, YES, NO, progress, cancellation);
+        }
+    } @finally {
+        r_settle_us(previousSettleUS);
+    }
+
+    if (!raw) {
+        NSMutableDictionary<NSString *, id> *failed =
+            [removedResult mutableCopy] ?: [NSMutableDictionary dictionary];
+        failed[@"ok"] = @NO;
+        failed[@"stage"] = @"theme-update-removed-icon-restore";
+        failed[@"message"] = removedResult[@"message"] ?:
+            @"Icons removed from the new theme revision could not be restored safely; changed and new icons were not published.";
+        failed[@"operationMode"] = @"theme-update";
+        failed[@"removedThemeBundleIdentifiers"] =
+            [removedIdentifiers.allObjects
+                sortedArrayUsingSelector:@selector(compare:)];
+        failed[@"removedThemeRestore"] = removedResult ?: @{};
+        failed[@"respringRecommended"] = @NO;
+        return CNDRemixResultByAddingElapsedTime(
+            failed, startedAt, @"Theme Update");
+    }
+
+    NSMutableDictionary<NSString *, id> *result = [raw mutableCopy];
+    NSUInteger applied = [result[@"applied"] unsignedIntegerValue];
+    NSUInteger removed = removedIdentifiers.count;
+    NSUInteger changed =
+        [result[@"themeSourceRebases"] unsignedIntegerValue];
+    NSUInteger affected = applied + removed;
+    BOOL ok = [result[@"ok"] boolValue];
+    result[@"operationMode"] = @"theme-update";
+    result[@"repairScope"] =
+        @"theme-source-changes-new-coverage-and-removed-coverage";
+    result[@"removedThemeBundleIdentifiers"] =
+        [removedIdentifiers.allObjects
+            sortedArrayUsingSelector:@selector(compare:)];
+    result[@"removedThemeApplicationsRestored"] = @(removed);
+    result[@"removedThemeRestore"] = removedResult ?: @{};
+    result[@"substantialRepairPerformed"] = @(ok && affected > 0);
+    result[@"substantialRepairApplicationCount"] = @(affected);
+    result[@"substantialRepairVariantCount"] =
+        result[@"publishedVariants"] ?: @0;
+    result[@"respringRecommended"] = @(ok && affected > 0);
+    result[@"respringRequired"] = @(ok && affected > 0);
+    result[@"presentationPending"] = @(ok && affected > 0);
+    result[@"automaticRespringAllowed"] = @NO;
+    if (ok) {
+        result[@"stage"] = @"theme-update-complete";
+        result[@"message"] = affected > 0
+            ? [NSString stringWithFormat:
+                @"Theme update applied: %lu changed icon%@, %lu newly covered app%@, and %lu icon%@ removed by the revision were reconciled. No automatic respring was requested; the new generation will appear after the next SpringBoard restart.",
+                (unsigned long)changed, changed == 1 ? @"" : @"s",
+                (unsigned long)(applied >= changed ? applied - changed : 0),
+                (applied >= changed ? applied - changed : 0) == 1 ? @"" : @"s",
+                (unsigned long)removed, removed == 1 ? @"" : @"s"]
+            : @"The downloaded theme revision already matches every active and eligible app icon.";
+    }
+    return CNDRemixResultByAddingElapsedTime(
+        result, startedAt, @"Theme Update");
 }
 
 + (NSDictionary<NSString *, id> *)repairInstalledApplicationUpdatesWithProgress:
@@ -7717,7 +8738,7 @@ static NSDictionary *CNDRemixCompareAppliedAuditRecords(
          * descriptor-matrix audit. Deep churn verification remains a separate
          * diagnostic capability rather than part of routine update repair. */
         result = CNDRemixApplyIconServicesTheme(
-            nil, YES, NO, YES, NO, progress, cancellation);
+            nil, YES, NO, YES, NO, NO, progress, cancellation);
     } @finally {
         r_settle_us(previousSettleUS);
     }

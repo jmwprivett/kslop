@@ -236,7 +236,31 @@ def process_snapshot(ssh: SSH) -> list[tuple[int, str]]:
     return result
 
 
+def running_cyanide_bundle_paths(
+    processes: list[tuple[int, str]],
+) -> list[str]:
+    paths: list[str] = []
+    pattern = re.compile(
+        r"^(/var/containers/Bundle/Application/[0-9A-F-]+/"
+        r"Cyanide[.]app)/Cyanide(?: |$)"
+    )
+    for pid, command in processes:
+        if pid <= 1:
+            continue
+        match = pattern.match(command)
+        if match and match.group(1) not in paths:
+            paths.append(match.group(1))
+    return paths
+
+
 def cyanide_bundle_path(ssh: SSH) -> str:
+    running = running_cyanide_bundle_paths(process_snapshot(ssh))
+    if len(running) == 1:
+        return running[0]
+    if len(running) > 1:
+        raise LabError(
+            f"refusing: expected one running Cyanide process; found {len(running)}"
+        )
     output = ssh.command(
         "/iosbinpack64/usr/bin/find /var/containers/Bundle/Application "
         "-mindepth 2 -maxdepth 2 -type d -name Cyanide.app"

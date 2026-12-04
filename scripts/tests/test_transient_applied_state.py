@@ -17,6 +17,7 @@ class TransientAppliedStateTests(unittest.TestCase):
         cls.package_m = (ROOT / "Cyanide/installer/Package.m").read_text()
         cls.list_ui = (ROOT / "Cyanide/installer/PackagesViewController.m").read_text()
         cls.detail_ui = (ROOT / "Cyanide/installer/PackageDetailViewController.m").read_text()
+        cls.review_ui = (ROOT / "Cyanide/installer/QueueReviewViewController.m").read_text()
         cls.settings = (ROOT / "Cyanide/SettingsViewController.m").read_text()
         cls.persistence = (ROOT / "Cyanide/kexploit/persistence.m").read_text()
         cls.app_delegate = (ROOT / "Cyanide/AppDelegate.m").read_text()
@@ -172,14 +173,35 @@ class TransientAppliedStateTests(unittest.TestCase):
             "static void settings_install_screen_awake_observers",
         )
         self.assertIn(
+            "settings_disable_sbc_for_springboard_boundary", restart
+        )
+        self.assertIn(
             "CNDTransientAppliedStateInvalidateProcessLocalStatesForSpringBoardRestart",
             restart,
         )
-        cleared = restart.index(
-            "settings_mark_tweak_applied(kSettingsSBCEnabled, NO)"
+        helper = self.method(
+            self.settings,
+            "static void settings_disable_sbc_for_springboard_boundary",
+            "static void settings_handle_springboard_restart",
         )
-        deferred = restart.index("dispatch_async", cleared)
-        self.assertLess(cleared, deferred)
+        self.assertIn("setBool:NO forKey:kSettingsSBCEnabled", helper)
+        self.assertIn("settings_mark_tweak_applied(kSettingsSBCEnabled, NO)", helper)
+
+        prepare = self.method(
+            self.settings,
+            "static BOOL settings_prepare_for_respring_sync",
+            "static CNDKRWTerminationDisposition",
+        )
+        disabled = prepare.index(
+            "settings_disable_sbc_for_springboard_boundary"
+        )
+        invalidated = prepare.index(
+            "CNDTransientAppliedStateInvalidateProcessLocalStatesForSpringBoardRestart",
+            disabled,
+        )
+        opened = prepare.index("Cleanup complete. Opening respring flow", invalidated)
+        self.assertLess(disabled, invalidated)
+        self.assertLess(invalidated, opened)
 
     def test_coordinator_prepares_authorized_transition_before_awaiting(self) -> None:
         body = self.method(
@@ -264,11 +286,12 @@ class TransientAppliedStateTests(unittest.TestCase):
     def test_package_model_exposes_epoch_applied_state(self) -> None:
         self.assertIn("isAppliedForCurrentSystemEpoch", self.package_h)
         body = self.package_m[self.package_m.index(
-            "- (BOOL)isAppliedForCurrentSystemEpoch"
+            "- (PackageActiveStateStrategy)activeStateStrategy"
         ):self.package_m.index("- (void)install")]
         self.assertIn("CNDTransientAppliedStateSnowBoardRemix", body)
         self.assertIn("CNDTransientAppliedStateFontChanger", body)
-        self.assertIn("CNDTransientAppliedStateSBCustomizer", body)
+        self.assertIn("PackageActiveStateStrategyRuntimeAppliedMarker", body)
+        self.assertIn("settings_tweak_is_applied(self.enabledKey)", body)
 
     def test_sbc_does_not_synthesize_a_post_restart_queue_intent(self) -> None:
         body = self.method(
@@ -280,6 +303,42 @@ class TransientAppliedStateTests(unittest.TestCase):
         defaults = body.index("NSUserDefaults", sbc)
         self.assertIn("return NO;", body[sbc:defaults])
         self.assertIn("explicit PackageQueue transaction", body[sbc:defaults])
+
+    def test_queue_review_contains_only_pending_changes(self) -> None:
+        self.assertNotIn("PackageCatalog", self.review_ui)
+        self.assertNotIn("reApplyPackages", self.review_ui)
+        self.assertNotIn("QueueReviewSectionReApply", self.review_ui)
+        self.assertNotIn("Already Active", self.review_ui)
+
+    def test_pending_runner_requires_an_explicit_sbc_queue_action(self) -> None:
+        begin = self.method(
+            self.queue,
+            "- (void)beginPendingSettingsRunForCoordinator:",
+            "- (void)settingsActionsDidComplete:",
+        )
+        self.assertIn("explicitlyIncludesSBCustomizer", begin)
+        self.assertIn("kSBCustomizerPackageIdentifier", begin)
+        self.assertIn("CNDQueuedActionOperationInstall", begin)
+        self.assertIn("CNDQueuedActionStateRunning", begin)
+        self.assertIn(
+            "settings_run_pending_actions_for_queue_token(\n"
+            "        token, explicitlyIncludesSBCustomizer)",
+            begin,
+        )
+
+        runner = self.method(
+            self.settings,
+            "static void settings_run_actions_internal",
+            "typedef NS_ENUM(NSInteger, SettingsSection)",
+        )
+        gate = runner.index(
+            "BOOL runSBC = (!pendingOnly || explicitlyIncludesSBCustomizer)"
+        )
+        apply = runner.index("settings_apply_sbc_from_defaults_locked", gate)
+        self.assertLess(gate, apply)
+        self.assertIn(
+            "settings_run_actions_internal(YES, nil, NO)", runner
+        )
 
     def test_legacy_sbc_marker_failure_is_retired_without_replay(self) -> None:
         body = self.method(
@@ -303,9 +362,9 @@ class TransientAppliedStateTests(unittest.TestCase):
             "- (UIView *)pillWithText:",
         )
         self.assertIn("CNDQueuedActionConflictKeySnowBoardRemix", list_body)
-        self.assertGreaterEqual(list_body.count('pillWithText:@"ACTIVE"'), 3)
-        self.assertGreaterEqual(list_body.count("isAppliedForCurrentSystemEpoch"), 3)
-        self.assertIn('com.darksword.sbcustomizer', list_body)
+        self.assertGreaterEqual(list_body.count('pillWithText:@"ACTIVE"'), 4)
+        self.assertIn("PackageActiveState activeState = pkg.activeState", list_body)
+        self.assertNotIn('com.darksword.sbcustomizer', list_body)
         self.assertIn("Apply Pending", self.detail_ui)
         self.assertIn("Restore Pending", self.detail_ui)
         self.assertIn('return @"Active"', self.detail_ui)
@@ -381,6 +440,16 @@ class TransientAppliedStateTests(unittest.TestCase):
         self.assertIn("kSettingsSBCEnabled", body)
         self.assertIn("CNDTransientAppliedStateSBCustomizer", body)
 
+    def test_direct_sbc_success_persists_the_current_epoch_marker(self) -> None:
+        body = self.method(
+            self.settings,
+            "static void settings_mark_tweak_applied",
+            "BOOL settings_tweak_is_applied",
+        )
+        self.assertIn("applied && [key isEqualToString:kSettingsSBCEnabled]", body)
+        self.assertIn("CNDTransientAppliedStateSetActiveForCurrentEpoch", body)
+        self.assertIn("CNDTransientAppliedStateSBCustomizer, YES", body)
+
     def test_sbc_completion_does_not_wait_for_one_shot_channel_teardown(self) -> None:
         helper = self.method(
             self.settings,
@@ -439,6 +508,20 @@ class TransientAppliedStateTests(unittest.TestCase):
         self.assertNotIn(
             "settings_reconcile_persisted_applied_state_on_launch",
             self.scene_delegate,
+        )
+
+        sbc_launch = self.method(
+            self.settings,
+            "void settings_reconcile_sbc_one_shot_state_on_launch(void)",
+            "static void settings_reset_springboard_remote_call_health_locked",
+        )
+        self.assertIn("CNDTransientAppliedStateIsActive", sbc_launch)
+        self.assertIn("setBool:NO forKey:kSettingsSBCEnabled", sbc_launch)
+        self.assertNotIn("krw_persistence_recover", sbc_launch)
+        self.assertNotIn("kexploit_krw_ready", sbc_launch)
+        self.assertIn(
+            "settings_reconcile_sbc_one_shot_state_on_launch();",
+            self.app_delegate,
         )
 
         reset = self.method(

@@ -36,10 +36,16 @@
     "CEEB0D68-9BA9-3CC8-AEB1-8F23BAC92B58"
 #define CND_SPECIAL_PRESENTATION_PERMISSION_EXPERIMENT \
     "special-icon-presentation-dispatch-permission"
+#define CND_CLOCK_PRESENTATION_PERMISSION_EXPERIMENT \
+    "clock-presentation-dispatch-permission"
+#define CND_CALENDAR_PRESENTATION_PERMISSION_EXPERIMENT \
+    "calendar-presentation-dispatch-permission"
 #define CND_SWITCHER_PRESENTATION_PERMISSION_EXPERIMENT \
     "switcher-presentation-dispatch-permission"
 #define CND_APP_LIBRARY_MINIATURE_PRESENTATION_PERMISSION_EXPERIMENT \
     "app-library-miniature-presentation-dispatch-permission"
+#define CND_CC_VOLUME_SPEAKER_PRESENTATION_PERMISSION_EXPERIMENT \
+    "cc-volume-speaker-presentation-dispatch-permission"
 
 enum {
     kCNDSpecialPresentationGuardLength = 32,
@@ -88,6 +94,15 @@ static const uint8_t kCNDSpecialPresentationReadonlyCacheUUID[16] = {
 
 static volatile int gCNDSpecialPresentationPermissionRunning;
 static volatile int gCNDSpecialPresentationRedirectRunning;
+
+typedef NS_ENUM(NSUInteger, CNDSpecialPresentationPermissionScope) {
+    CNDSpecialPresentationPermissionScopeClockCalendar = 0,
+    CNDSpecialPresentationPermissionScopeClock,
+    CNDSpecialPresentationPermissionScopeCalendar,
+    CNDSpecialPresentationPermissionScopeSwitcher,
+    CNDSpecialPresentationPermissionScopeAppLibraryMiniatures,
+    CNDSpecialPresentationPermissionScopeCCVolumeSpeaker,
+};
 
 static NSString *CNDSpecialPresentationHex(uint64_t value)
 {
@@ -172,6 +187,18 @@ static NSString *CNDSpecialPresentationPermissionPath(void)
         @"CNDSpecialIconPresentationDispatchPermission.json");
 }
 
+static NSString *CNDClockPresentationPermissionPath(void)
+{
+    return CNDSpecialPresentationDocumentsPath(
+        @"CNDClockPresentationDispatchPermission.json");
+}
+
+static NSString *CNDCalendarPresentationPermissionPath(void)
+{
+    return CNDSpecialPresentationDocumentsPath(
+        @"CNDCalendarPresentationDispatchPermission.json");
+}
+
 static NSString *CNDSwitcherPresentationPermissionPath(void)
 {
     return CNDSpecialPresentationDocumentsPath(
@@ -182,6 +209,12 @@ static NSString *CNDAppLibraryMiniaturePresentationPermissionPath(void)
 {
     return CNDSpecialPresentationDocumentsPath(
         @"CNDAppLibraryMiniaturePresentationDispatchPermission.json");
+}
+
+static NSString *CNDCCVolumeSpeakerPresentationPermissionPath(void)
+{
+    return CNDSpecialPresentationDocumentsPath(
+        @"CNDCCVolumeSpeakerPresentationDispatchPermission.json");
 }
 
 static NSString *CNDSpecialPresentationReportPath(
@@ -200,6 +233,9 @@ static NSString *CNDSpecialPresentationReportPath(
             break;
         case CNDSpecialIconPresentationRouteAppLibraryMiniatures:
             name = @"CNDAppLibraryMiniaturePresentationDispatch.json";
+            break;
+        case CNDSpecialIconPresentationRouteCCVolumeSpeaker:
+            name = @"CNDCCVolumeSpeakerPresentationDispatch.json";
             break;
     }
     return CNDSpecialPresentationDocumentsPath(name ?: @"invalid.json");
@@ -291,6 +327,8 @@ static NSString *CNDSpecialPresentationRouteName(
             return @"switcher";
         case CNDSpecialIconPresentationRouteAppLibraryMiniatures:
             return @"app-library-miniatures";
+        case CNDSpecialIconPresentationRouteCCVolumeSpeaker:
+            return @"cc-volume-speaker";
     }
     return @"invalid";
 }
@@ -485,6 +523,40 @@ CNDAppLibraryMiniaturePresentationTargets(void)
 }
 
 static NSArray<NSDictionary<NSString *, id> *> *
+CNDCCVolumeSpeakerPresentationTargets(void)
+{
+    return @[
+        @{
+            @"route": @"cc-volume-speaker",
+            @"name": @"cc-volume-output-device-speaker-policy",
+            @"className": @"MRUOutputDeviceAsset",
+            @"selector": @"outputDeviceAssetTypeForOutputDeviceRoute:",
+            @"types": @"q24@0:8@16",
+            @"originalIMPUnslid": @(UINT64_C(0x1a1bf6bfc)),
+            @"replacementClass":
+                @"_TtC13MediaControls25AbsoluteVolumeControlView",
+            @"replacementSelector": @"minimumTrackStyleForSlider:",
+            @"replacementIMPUnslid": @(UINT64_C(0x1a1d4099c)),
+            @"entryUnslid": @(UINT64_C(0x1ffab36c0)),
+            @"entryFileOffset": @(UINT64_C(0x775f6c0)),
+            @"frameUnslid": @(UINT64_C(0x1ffab0000)),
+            @"originalWord": @(UINT64_C(0x28ade5c012fda75f)),
+            @"redirectedWord": @(UINT64_C(0x28ade5c012f87ff7)),
+            @"originalGuardHex":
+                @"5fa7fd12c0e5ad28281d000000000000"
+                 "670003000000008000000000c0ffffff",
+            @"redirectedGuardHex":
+                @"f77ff812c0e5ad28281d000000000000"
+                 "670003000000008000000000c0ffffff",
+            @"originalBehavior":
+                @"classify the current output-device route",
+            @"redirectedBehavior":
+                @"constant-zero speaker CA-package asset policy",
+        },
+    ];
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *
 CNDSpecialPresentationTargetsForRoute(
     CNDSpecialIconPresentationRoute route)
 {
@@ -493,6 +565,9 @@ CNDSpecialPresentationTargetsForRoute(
     }
     if (route == CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
         return CNDAppLibraryMiniaturePresentationTargets();
+    }
+    if (route == CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
+        return CNDCCVolumeSpeakerPresentationTargets();
     }
     NSString *routeName = CNDSpecialPresentationRouteName(route);
     NSPredicate *predicate = [NSPredicate predicateWithBlock:
@@ -535,18 +610,24 @@ CNDSpecialPresentationBaseReport(
     } mutableCopy];
 }
 
-static void CNDSpecialPresentationFinish(
+static void CNDSpecialPresentationFinishWithPersistence(
     NSMutableDictionary<NSString *, id> *report,
     BOOL permission,
+    BOOL persistFinalReport,
     CNDSpecialIconPresentationDispatchCompletion completion)
 {
     report[@"finishedAtUnixTime"] =
         @([[NSDate date] timeIntervalSince1970]);
-    NSString *error = nil;
-    if (!CNDSpecialPresentationSaveDurably(
-            report, report[@"reportPath"], &error)) {
-        report[@"finalReportPersistenceError"] = error ?:
-            @"final-report-durable-save-failed";
+    if (persistFinalReport) {
+        NSString *error = nil;
+        if (!CNDSpecialPresentationSaveDurably(
+                report, report[@"reportPath"], &error)) {
+            report[@"finalReportPersistenceError"] = error ?:
+                @"final-report-durable-save-failed";
+        }
+    } else {
+        report[@"reportPersistence"] = @"transient-not-retained";
+        report[@"localReportWriteCount"] = @0;
     }
     NSDictionary<NSString *, id> *finished = [report copy];
     volatile int *running = permission
@@ -556,6 +637,15 @@ static void CNDSpecialPresentationFinish(
     dispatch_async(dispatch_get_main_queue(), ^{
         completion(finished);
     });
+}
+
+static void CNDSpecialPresentationFinish(
+    NSMutableDictionary<NSString *, id> *report,
+    BOOL permission,
+    CNDSpecialIconPresentationDispatchCompletion completion)
+{
+    CNDSpecialPresentationFinishWithPersistence(
+        report, permission, YES, completion);
 }
 
 static BOOL CNDSpecialPresentationOtherExperimentRunning(
@@ -998,6 +1088,21 @@ static BOOL CNDSpecialPresentationAllInState(
     return YES;
 }
 
+static BOOL CNDSpecialPresentationAllInExactKnownStates(
+    NSArray<NSDictionary<NSString *, id> *> *resolved,
+    NSUInteger expectedCount)
+{
+    if (resolved.count != expectedCount || expectedCount == 0) return NO;
+    for (NSDictionary *one in resolved) {
+        NSString *state = one[@"state"];
+        if (![state isEqual:@"original"] &&
+            ![state isEqual:@"redirected"]) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
 static BOOL CNDSpecialPresentationIsLegacyCalendarGreyPair(
     NSArray<NSDictionary<NSString *, id> *> *resolved)
 {
@@ -1071,16 +1176,8 @@ CNDSpecialPresentationTranslateAgain(
 }
 
 static NSDictionary<NSString *, id> *
-CNDSpecialPresentationReadPermission(
-    CNDSpecialIconPresentationRoute route)
+CNDSpecialPresentationReadPermissionAtPath(NSString *path)
 {
-    NSString *path = CNDSpecialPresentationPermissionPath();
-    if (route == CNDSpecialIconPresentationRouteSwitcher) {
-        path = CNDSwitcherPresentationPermissionPath();
-    } else if (route ==
-               CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
-        path = CNDAppLibraryMiniaturePresentationPermissionPath();
-    }
     NSData *data = [NSData dataWithContentsOfFile:
         path];
     if (!data) return nil;
@@ -1088,6 +1185,43 @@ CNDSpecialPresentationReadPermission(
                                                 options:0
                                                   error:nil];
     return [object isKindOfClass:NSDictionary.class] ? object : nil;
+}
+
+static NSArray<NSDictionary<NSString *, id> *> *
+CNDSpecialPresentationReadPermissions(
+    CNDSpecialIconPresentationRoute route)
+{
+    NSArray<NSString *> *paths = nil;
+    if (route == CNDSpecialIconPresentationRouteClock) {
+        paths = @[
+            CNDClockPresentationPermissionPath(),
+            CNDSpecialPresentationPermissionPath(),
+        ];
+    } else if (route == CNDSpecialIconPresentationRouteCalendar) {
+        paths = @[
+            CNDCalendarPresentationPermissionPath(),
+            CNDSpecialPresentationPermissionPath(),
+        ];
+    } else if (route == CNDSpecialIconPresentationRouteSwitcher) {
+        paths = @[CNDSwitcherPresentationPermissionPath()];
+    } else if (route ==
+               CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
+        paths = @[CNDAppLibraryMiniaturePresentationPermissionPath()];
+    } else if (route ==
+               CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
+        paths = @[CNDCCVolumeSpeakerPresentationPermissionPath()];
+    } else {
+        paths = @[];
+    }
+
+    NSMutableArray<NSDictionary<NSString *, id> *> *tickets =
+        [NSMutableArray array];
+    for (NSString *path in paths) {
+        NSDictionary<NSString *, id> *ticket =
+            CNDSpecialPresentationReadPermissionAtPath(path);
+        if (ticket) [tickets addObject:ticket];
+    }
+    return tickets;
 }
 
 static BOOL CNDSpecialPresentationPermissionMatches(
@@ -1099,19 +1233,33 @@ static BOOL CNDSpecialPresentationPermissionMatches(
     NSString **errorOut)
 {
     if (errorOut) *errorOut = nil;
-    NSString *expectedExperiment =
-        @CND_SPECIAL_PRESENTATION_PERMISSION_EXPERIMENT;
-    if (route == CNDSpecialIconPresentationRouteSwitcher) {
-        expectedExperiment =
-            @CND_SWITCHER_PRESENTATION_PERMISSION_EXPERIMENT;
+    NSString *ticketExperiment = [ticket[@"experiment"]
+        isKindOfClass:NSString.class] ? ticket[@"experiment"] : @"";
+    BOOL combinedClockCalendar =
+        [ticketExperiment isEqual:
+            @CND_SPECIAL_PRESENTATION_PERMISSION_EXPERIMENT] &&
+        (route == CNDSpecialIconPresentationRouteClock ||
+         route == CNDSpecialIconPresentationRouteCalendar);
+    NSString *expectedExperiment = nil;
+    if (route == CNDSpecialIconPresentationRouteClock) {
+        expectedExperiment = @CND_CLOCK_PRESENTATION_PERMISSION_EXPERIMENT;
+    } else if (route == CNDSpecialIconPresentationRouteCalendar) {
+        expectedExperiment = @CND_CALENDAR_PRESENTATION_PERMISSION_EXPERIMENT;
+    } else if (route == CNDSpecialIconPresentationRouteSwitcher) {
+        expectedExperiment = @CND_SWITCHER_PRESENTATION_PERMISSION_EXPERIMENT;
     } else if (route ==
                CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
         expectedExperiment =
             @CND_APP_LIBRARY_MINIATURE_PRESENTATION_PERMISSION_EXPERIMENT;
+    } else if (route ==
+               CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
+        expectedExperiment =
+            @CND_CC_VOLUME_SPEAKER_PRESENTATION_PERMISSION_EXPERIMENT;
     }
     if (![ticket isKindOfClass:NSDictionary.class] ||
         ![ticket[@"confirmed"] boolValue] ||
-        ![ticket[@"experiment"] isEqual:expectedExperiment] ||
+        (!combinedClockCalendar &&
+         ![ticketExperiment isEqual:expectedExperiment]) ||
         ![ticket[@"build"] isEqual:@CND_SPECIAL_PRESENTATION_BUILD] ||
         ![ticket[@"product"] isEqual:@CND_SPECIAL_PRESENTATION_PRODUCT] ||
         ![ticket[@"proofMode"] isEqual:@"springboard-only"] ||
@@ -1146,13 +1294,20 @@ static BOOL CNDSpecialPresentationPermissionMatches(
         }
     }
     NSArray *ticketTargets = ticket[@"targets"];
-    NSUInteger expectedTargetCount = CNDSpecialPresentationAllTargets().count;
+    NSUInteger expectedTargetCount =
+        combinedClockCalendar
+            ? CNDSpecialPresentationAllTargets().count
+            : CNDSpecialPresentationTargetsForRoute(route).count;
     if (route == CNDSpecialIconPresentationRouteSwitcher) {
         expectedTargetCount = CNDSwitcherPresentationTargets().count;
     } else if (route ==
                CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
         expectedTargetCount =
             CNDAppLibraryMiniaturePresentationTargets().count;
+    } else if (route ==
+               CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
+        expectedTargetCount =
+            CNDCCVolumeSpeakerPresentationTargets().count;
     }
     if (![ticketTargets isKindOfClass:NSArray.class] ||
         ticketTargets.count != expectedTargetCount) {
@@ -1260,8 +1415,7 @@ BOOL CNDSpecialIconPresentationDispatchRedirectIsRunning(void)
 }
 
 static void CNDSpecialPresentationDispatchPermissionRunInternal(
-    BOOL switcherOnly,
-    BOOL appLibraryMiniatureOnly,
+    CNDSpecialPresentationPermissionScope scope,
     CNDSpecialIconPresentationDispatchCompletion completion)
 {
     if (!completion) return;
@@ -1280,19 +1434,44 @@ static void CNDSpecialPresentationDispatchPermissionRunInternal(
     NSString *scopeLabel = @"Clock/Calendar";
     NSArray<NSDictionary<NSString *, id> *> *permissionTargets =
         CNDSpecialPresentationAllTargets();
-    if (switcherOnly) {
+    if (scope == CNDSpecialPresentationPermissionScopeClock) {
+        experiment = @CND_CLOCK_PRESENTATION_PERMISSION_EXPERIMENT;
+        reportPath = CNDClockPresentationPermissionPath();
+        scopeName = @"clock";
+        scopeLabel = @"Clock";
+        permissionTargets = CNDSpecialPresentationTargetsForRoute(
+            CNDSpecialIconPresentationRouteClock);
+    } else if (scope ==
+               CNDSpecialPresentationPermissionScopeCalendar) {
+        experiment = @CND_CALENDAR_PRESENTATION_PERMISSION_EXPERIMENT;
+        reportPath = CNDCalendarPresentationPermissionPath();
+        scopeName = @"calendar";
+        scopeLabel = @"Calendar";
+        permissionTargets = CNDSpecialPresentationTargetsForRoute(
+            CNDSpecialIconPresentationRouteCalendar);
+    } else if (scope ==
+               CNDSpecialPresentationPermissionScopeSwitcher) {
         experiment = @CND_SWITCHER_PRESENTATION_PERMISSION_EXPERIMENT;
         reportPath = CNDSwitcherPresentationPermissionPath();
         scopeName = @"switcher";
         scopeLabel = @"switcher";
         permissionTargets = CNDSwitcherPresentationTargets();
-    } else if (appLibraryMiniatureOnly) {
+    } else if (scope ==
+               CNDSpecialPresentationPermissionScopeAppLibraryMiniatures) {
         experiment =
             @CND_APP_LIBRARY_MINIATURE_PRESENTATION_PERMISSION_EXPERIMENT;
         reportPath = CNDAppLibraryMiniaturePresentationPermissionPath();
         scopeName = @"app-library-miniatures";
         scopeLabel = @"App Library miniature";
         permissionTargets = CNDAppLibraryMiniaturePresentationTargets();
+    } else if (scope ==
+               CNDSpecialPresentationPermissionScopeCCVolumeSpeaker) {
+        experiment =
+            @CND_CC_VOLUME_SPEAKER_PRESENTATION_PERMISSION_EXPERIMENT;
+        reportPath = CNDCCVolumeSpeakerPresentationPermissionPath();
+        scopeName = @"cc-volume-speaker";
+        scopeLabel = @"Control Center volume speaker";
+        permissionTargets = CNDCCVolumeSpeakerPresentationTargets();
     }
     if (CNDSpecialPresentationOtherExperimentRunning(NO) ||
         CNDSpecialIconPresentationDispatchRedirectIsRunning()) {
@@ -1482,33 +1661,57 @@ void CNDSpecialIconPresentationDispatchPermissionRun(
     CNDSpecialIconPresentationDispatchCompletion completion)
 {
     CNDSpecialPresentationDispatchPermissionRunInternal(
-        NO, NO, completion);
+        CNDSpecialPresentationPermissionScopeClockCalendar, completion);
+}
+
+void CNDClockPresentationDispatchPermissionRun(
+    CNDSpecialIconPresentationDispatchCompletion completion)
+{
+    CNDSpecialPresentationDispatchPermissionRunInternal(
+        CNDSpecialPresentationPermissionScopeClock, completion);
+}
+
+void CNDCalendarPresentationDispatchPermissionRun(
+    CNDSpecialIconPresentationDispatchCompletion completion)
+{
+    CNDSpecialPresentationDispatchPermissionRunInternal(
+        CNDSpecialPresentationPermissionScopeCalendar, completion);
 }
 
 void CNDSwitcherPresentationDispatchPermissionRun(
     CNDSpecialIconPresentationDispatchCompletion completion)
 {
     CNDSpecialPresentationDispatchPermissionRunInternal(
-        YES, NO, completion);
+        CNDSpecialPresentationPermissionScopeSwitcher, completion);
 }
 
 void CNDAppLibraryMiniaturePresentationDispatchPermissionRun(
     CNDSpecialIconPresentationDispatchCompletion completion)
 {
     CNDSpecialPresentationDispatchPermissionRunInternal(
-        NO, YES, completion);
+        CNDSpecialPresentationPermissionScopeAppLibraryMiniatures,
+        completion);
 }
 
-void CNDSpecialIconPresentationDispatchRedirectRun(
+void CNDCCVolumeSpeakerPresentationDispatchPermissionRun(
+    CNDSpecialIconPresentationDispatchCompletion completion)
+{
+    CNDSpecialPresentationDispatchPermissionRunInternal(
+        CNDSpecialPresentationPermissionScopeCCVolumeSpeaker, completion);
+}
+
+static void CNDSpecialIconPresentationDispatchRedirectRunInternal(
     CNDSpecialIconPresentationRoute route,
     CNDSpecialIconPresentationOperation operation,
+    BOOL persistFinalReport,
     CNDSpecialIconPresentationDispatchCompletion completion)
 {
     if (!completion) return;
     if (route != CNDSpecialIconPresentationRouteClock &&
         route != CNDSpecialIconPresentationRouteCalendar &&
         route != CNDSpecialIconPresentationRouteSwitcher &&
-        route != CNDSpecialIconPresentationRouteAppLibraryMiniatures) {
+        route != CNDSpecialIconPresentationRouteAppLibraryMiniatures &&
+        route != CNDSpecialIconPresentationRouteCCVolumeSpeaker) {
         completion(@{
             @"confirmed": @NO,
             @"result": @"presentation-route-invalid",
@@ -1529,6 +1732,11 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
     NSString *experiment = [NSString stringWithFormat:
         @"special-icon-%@-presentation-dispatch", routeName];
     NSString *reportPath = CNDSpecialPresentationReportPath(route);
+    void (^finish)(NSMutableDictionary<NSString *, id> *) =
+        ^(NSMutableDictionary<NSString *, id> *report) {
+            CNDSpecialPresentationFinishWithPersistence(
+                report, NO, persistFinalReport, completion);
+        };
     if (CNDSpecialPresentationOtherExperimentRunning(YES)) {
         NSMutableDictionary *report = CNDSpecialPresentationBaseReport(
             experiment, reportPath);
@@ -1538,13 +1746,17 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
         report[@"result"] = @"presentation-redirect-conflict";
         report[@"message"] =
             @"Another shared-cache experiment is running. No write was attempted.";
-        CNDSpecialPresentationFinish(report, NO, completion);
+        finish(report);
         return;
     }
-    NSDictionary *ticket = CNDSpecialPresentationIsMutation(operation)
-        ? CNDSpecialPresentationReadPermission(route) : nil;
+    NSArray<NSDictionary<NSString *, id> *> *tickets =
+        CNDSpecialPresentationIsMutation(operation)
+            ? CNDSpecialPresentationReadPermissions(route) : @[];
 
-    CNDHailMaryProbeRunWithMode(CNDHailMaryProofModeSpringBoardOnly,
+    void (*runProbe)(CNDHailMaryProofMode, CNDHailMaryProbeCompletion) =
+        persistFinalReport ? CNDHailMaryProbeRunWithMode
+                           : CNDHailMaryProbeRunTransientWithMode;
+    runProbe(CNDHailMaryProofModeSpringBoardOnly,
         ^(NSDictionary<NSString *, id> *probeReport) {
         NSMutableDictionary *report = CNDSpecialPresentationBaseReport(
             experiment, reportPath);
@@ -1561,7 +1773,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
             report[@"result"] = @"presentation-redirect-proof-failed";
             report[@"message"] = error ?:
                 @"The SpringBoard-only Hail Mary proof did not confirm this boot.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
         report[@"slide"] = CNDSpecialPresentationHex(slide);
@@ -1572,7 +1784,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                 @"presentation-redirect-cache-identity-failed";
             report[@"message"] = error ?:
                 @"The live main cache and .34 subcache identities did not match the exact offline cache.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
         report[@"runtimeCacheIdentity"] = cacheIdentity;
@@ -1587,7 +1799,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
             report[@"result"] = @"presentation-redirect-resolve-failed";
             report[@"message"] = error ?:
                 @"The exact presentation entries did not resolve.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
         report[@"targets"] = resolved;
@@ -1606,6 +1818,11 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
         BOOL legacyCalendarGreyPair =
             route == CNDSpecialIconPresentationRouteCalendar &&
             CNDSpecialPresentationIsLegacyCalendarGreyPair(resolved);
+        BOOL exactMixedApply =
+            operation == CNDSpecialIconPresentationOperationApply &&
+            !stateMatches &&
+            CNDSpecialPresentationAllInExactKnownStates(
+                resolved, targets.count);
         if (!CNDSpecialPresentationIsMutation(operation)) {
             report[@"state"] = stateMatches
                 ? requiredState : @"mixed-or-unexpected";
@@ -1629,19 +1846,32 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                     @"The %@ presentation entries match the exact %@ guards.",
                     routeName, requiredState]
                 : @"The route does not match the requested exact state. No write was attempted.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
-        if (!CNDSpecialPresentationPermissionMatches(
-                ticket, route, slide, probeReport[@"springBoard"],
-                resolved, &error)) {
+        NSDictionary<NSString *, id> *matchingTicket = nil;
+        NSString *permissionError = nil;
+        for (NSDictionary<NSString *, id> *candidate in tickets) {
+            NSString *candidateError = nil;
+            if (CNDSpecialPresentationPermissionMatches(
+                    candidate, route, slide,
+                    probeReport[@"springBoard"], resolved,
+                    &candidateError)) {
+                matchingTicket = candidate;
+                break;
+            }
+            permissionError = candidateError ?: permissionError;
+        }
+        if (!matchingTicket) {
             report[@"result"] = @"presentation-redirect-permission-required";
-            report[@"message"] = error ?:
+            report[@"message"] = permissionError ?:
                 @"A matching same-boot presentation permission ticket is required.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
-        if (!stateMatches && !legacyCalendarGreyPair) {
+        report[@"permissionExperiment"] =
+            matchingTicket[@"experiment"] ?: @"unknown";
+        if (!stateMatches && !legacyCalendarGreyPair && !exactMixedApply) {
             report[@"state"] = @"mixed-or-unexpected";
             report[@"result"] = expectRedirected
                 ? @"presentation-restore-redirected-state-required"
@@ -1649,13 +1879,16 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
             report[@"message"] =
                 route == CNDSpecialIconPresentationRouteCalendar
                     ? @"Every route entry must match the exact required guard. The only accepted mixed recovery state is the retained Calendar grey pair with its new bundle-identifier entry still original."
-                    : @"Every route entry must match the exact required guard. No mixed state is accepted.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+                    : @"Every route entry must match the exact required guard. Apply accepts a mixed route only when every entry is one of its exact compiled original or redirected guards.";
+            finish(report);
             return;
         }
         if (legacyCalendarGreyPair) {
             report[@"acceptedBeforeState"] =
                 @"retained-calendar-grey-pair";
+        } else if (exactMixedApply) {
+            report[@"acceptedBeforeState"] =
+                @"mixed-exact-original-or-redirected";
         }
 
         BOOL apply =
@@ -1674,7 +1907,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                 report[@"result"] = @"presentation-desired-guard-invalid";
                 report[@"message"] =
                     @"A compiled desired or exact before-state guard is invalid. No write was attempted.";
-                CNDSpecialPresentationFinish(report, NO, completion);
+                finish(report);
                 return;
             }
             BOOL semanticMutation = ![before isEqual:desired];
@@ -1708,7 +1941,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
             report[@"result"] = @"presentation-inverse-journal-failed";
             report[@"message"] = journalError ?:
                 @"The exact inverse could not be journaled. No write was attempted.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
 
@@ -1730,7 +1963,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                 report[@"cleanup"] = cleanup;
                 report[@"rollbackWritePrimitiveInvocationCount"] =
                     cleanup[@"writePrimitiveInvocationCount"] ?: @0;
-                CNDSpecialPresentationFinish(report, NO, completion);
+                finish(report);
                 return;
             }
             BOOL dispatched = CNDSpecialPresentationCheckedWriteGuard(
@@ -1752,7 +1985,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                 report[@"message"] = [cleanup[@"restored"] boolValue]
                     ? @"A desired guard did not read back; all attempted entries were restored exactly."
                     : @"A desired guard did not read back and exact restoration failed.";
-                CNDSpecialPresentationFinish(report, NO, completion);
+                finish(report);
                 return;
             }
             write[@"dispatchReturned"] = @YES;
@@ -1775,7 +2008,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                 report[@"message"] = [cleanup[@"restored"] boolValue]
                     ? @"Progress journaling failed; all completed writes were restored exactly."
                     : @"Progress journaling failed and exact restoration failed.";
-                CNDSpecialPresentationFinish(report, NO, completion);
+                finish(report);
                 return;
             }
         }
@@ -1793,7 +2026,7 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
             report[@"message"] = [cleanup[@"restored"] boolValue]
                 ? @"A post-write translation changed; every route entry was restored exactly."
                 : @"A post-write translation changed and exact restoration failed.";
-            CNDSpecialPresentationFinish(report, NO, completion);
+            finish(report);
             return;
         }
         report[@"postWriteTranslation"] = @{
@@ -1852,6 +2085,39 @@ void CNDSpecialIconPresentationDispatchRedirectRun(
                 confirmationJournalError ?:
                     @"final-confirmation-durable-save-failed";
         }
-        CNDSpecialPresentationFinish(report, NO, completion);
+        finish(report);
     });
+}
+
+void CNDSpecialIconPresentationDispatchRedirectRun(
+    CNDSpecialIconPresentationRoute route,
+    CNDSpecialIconPresentationOperation operation,
+    CNDSpecialIconPresentationDispatchCompletion completion)
+{
+    CNDSpecialIconPresentationDispatchRedirectRunInternal(
+        route, operation, YES, completion);
+}
+
+void CNDSpecialIconPresentationDispatchObserve(
+    CNDSpecialIconPresentationRoute route,
+    CNDSpecialIconPresentationOperation operation,
+    CNDSpecialIconPresentationDispatchCompletion completion)
+{
+    if (!completion) return;
+    if (operation !=
+            CNDSpecialIconPresentationOperationVerifyRedirected &&
+        operation != CNDSpecialIconPresentationOperationVerifyOriginal) {
+        completion(@{
+            @"confirmed": @NO,
+            @"result": @"refused-observation-mutation",
+            @"message":
+                @"A transient presentation observation accepts verify operations only.",
+            @"kernelWritePrimitiveInvocationCount": @0,
+            @"dispatchEntrySemanticMutationCount": @0,
+            @"localReportWriteCount": @0,
+        });
+        return;
+    }
+    CNDSpecialIconPresentationDispatchRedirectRunInternal(
+        route, operation, NO, completion);
 }

@@ -1858,8 +1858,9 @@ BOOL CNDHailMaryProbeIsRunning(void)
     return __sync_fetch_and_add(&gCNDHailMaryProbeRunning, 0) != 0;
 }
 
-void CNDHailMaryProbeRunWithMode(
+static void CNDHailMaryProbeRunWithModeAndPersistence(
     CNDHailMaryProofMode mode,
+    BOOL persistFinalReport,
     CNDHailMaryProbeCompletion completion)
 {
     if (!completion) return;
@@ -1882,7 +1883,8 @@ void CNDHailMaryProbeRunWithMode(
                 @"kernelMutationScope":
                     @"observation stage only; KRW acquisition is external and excluded",
                 @"targetProcessMutationCount": @0,
-                @"localReportWriteCount": @1,
+                @"localReportWriteCount": @(persistFinalReport ? 1 : 0),
+                @"finalReportPersistenceRequested": @(persistFinalReport),
                 @"reportPath": reportPath,
                 @"productType": CNDHailMarySysctlString("hw.machine"),
                 @"productBuildVersion": CNDHailMarySysctlString("kern.osversion"),
@@ -2084,7 +2086,9 @@ void CNDHailMaryProbeRunWithMode(
                 }
             }
 
-            CNDHailMarySaveReport(report, reportPath);
+            if (persistFinalReport) {
+                CNDHailMarySaveReport(report, reportPath);
+            }
             NSDictionary<NSString *, id> *finished = [report copy];
             __sync_lock_release(&gCNDHailMaryProbeRunning);
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -2092,6 +2096,20 @@ void CNDHailMaryProbeRunWithMode(
             });
         }
     });
+}
+
+void CNDHailMaryProbeRunWithMode(
+    CNDHailMaryProofMode mode,
+    CNDHailMaryProbeCompletion completion)
+{
+    CNDHailMaryProbeRunWithModeAndPersistence(mode, YES, completion);
+}
+
+void CNDHailMaryProbeRunTransientWithMode(
+    CNDHailMaryProofMode mode,
+    CNDHailMaryProbeCompletion completion)
+{
+    CNDHailMaryProbeRunWithModeAndPersistence(mode, NO, completion);
 }
 
 void CNDHailMaryProbeRun(CNDHailMaryProbeCompletion completion)

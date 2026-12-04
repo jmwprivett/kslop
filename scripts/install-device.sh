@@ -23,6 +23,8 @@ running, the installer first asks that exact process to prove and arm a
 recoverable KRW handoff. It terminates the process only after that proof, then
 copies and validates the matching termination disposition before the in-place
 install. It does not cold-launch or post-launch the replacement.
+After the install command returns, it clears this bundle's Mac-side CoreDevice
+binary delta cache.
 
 Optional environment overrides:
   CYANIDE_DEVICE_NAME
@@ -212,6 +214,10 @@ if [ "$#" -gt 0 ]; then
     esac
 fi
 
+case "$BUNDLE_ID" in
+    ''|.|..|*[!a-zA-Z0-9.-]*) fail "invalid bundle identifier: $BUNDLE_ID" ;;
+esac
+
 require_file "$LATEST_ARTIFACT_FILE"
 IFS= read -r APP < "$LATEST_ARTIFACT_FILE" \
     || fail "could not read latest build marker: $LATEST_ARTIFACT_FILE"
@@ -265,6 +271,11 @@ cmp -s "$PROFILE" "$APP/embedded.mobileprovision" \
 codesign --verify --strict --verbose=2 "$XPF_DYLIB"
 codesign --verify --strict --verbose=2 "$SPRINGBOARD_PROBE_DYLIB"
 codesign --verify --deep --strict --verbose=2 "$APP"
+
+# Keep concurrent copies of this script from racing the device update or cache removal.
+mkdir -p "$HOME/Library/Caches"
+exec 9>>"$HOME/Library/Caches/com.zeroxjf.cyanide-device-install.lock"
+/usr/bin/lockf -t 0 9 || fail "could not acquire the Cyanide device install lock"
 
 echo "==> checking paired device $DEVICE_NAME ($DEVICE_ID)"
 # Decide on the versioned JSON output, not the human table: the table's state
@@ -328,8 +339,17 @@ fi
 # the replacement app process.
 echo "==> installing in place on $DEVICE_NAME (preserving app data and parked KRW record)"
 INSTALL_LOG="$ARTIFACT_DIR/install-$INSTALL_STAMP.log"
+INSTALL_STATUS=0
 xcrun devicectl device install app \
-    --device "$DEVICE_ID" "$APP" --timeout 120 2>&1 | tee "$INSTALL_LOG"
+    --device "$DEVICE_ID" "$APP" --timeout 120 2>&1 | tee "$INSTALL_LOG" || INSTALL_STATUS=$?
+
+# Failed transfers can leave deltas too. Wait for devicectl to return before
+# clearing this bundle's cache, and preserve the install result.
+DELTA_CACHE_ROOT="$HOME/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas"
+if [ -L "$DELTA_CACHE_ROOT" ] || ! rm -rf -- "$DELTA_CACHE_ROOT/$BUNDLE_ID"; then
+    echo "warning: could not clear the CoreDevice delta cache for $BUNDLE_ID" >&2
+fi
+[ "$INSTALL_STATUS" -eq 0 ] || exit "$INSTALL_STATUS"
 
 echo "==> verifying device registration"
 REGISTRATION_LOG="$ARTIFACT_DIR/registration-$INSTALL_STAMP.log"

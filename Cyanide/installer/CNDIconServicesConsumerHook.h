@@ -127,6 +127,15 @@ CNDIconServicesConsumerHookRefreshSpringBoardForPID(pid_t pid);
 NSDictionary<NSString *, id> *
 CNDIconServicesConsumerHookRefreshAppLibraryMiniaturesForPID(pid_t pid);
 
+/// Opens one exact PID-bound SpringBoard RemoteCall session and re-runs only
+/// SBHIconManager's stock configureLibraryViewController: path for the live
+/// trailing/overlay App Library controller. The manager's already-verified
+/// prefersFlatImageLayers result is propagated through Apple's controller and
+/// category-stack setters without walking the view tree, purging caches,
+/// relayout, process restart, or another shared-cache write.
+NSDictionary<NSString *, id> *
+CNDIconServicesConsumerHookSyncAppLibraryFlatPolicyForPID(pid_t pid);
+
 /// Opens one PID-bound SpringBoard RemoteCall session, validates and invokes
 /// the exact iOS 26 `-[SpringBoard _toggleSearch]` ABI synchronously on the
 /// main thread, waits for a stable Spotlight identity, and acquires the exact

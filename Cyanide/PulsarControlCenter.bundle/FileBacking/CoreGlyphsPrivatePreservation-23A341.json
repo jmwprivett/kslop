@@ -1927,7 +1927,7 @@
     }
   },
   "donorCoreUIVersion": 970,
-  "donorSHA256": "3cfcaa71e03b80dc4fd14043d232d17d5d0b215832c80a2e5cef70e802643090",
+  "donorSHA256": "cde3da7acac2ed291cf4d037d43896ac0022b67f538614a0aad2c85fd4643411",
   "exactNativeFileLengthPreserved": true,
   "flashlightContourMethod": "bilinear-subpixel-opacity-plane-trace",
   "flashlightContourSupersampling": 8,

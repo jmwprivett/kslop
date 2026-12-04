@@ -224,11 +224,15 @@ static void CNDHailMaryImpFinish(
 {
     report[@"finishedAtUnixTime"] = @([[NSDate date]
         timeIntervalSince1970]);
-    NSString *persistenceError = nil;
-    if (!CNDHailMaryImpSaveDurably(
-            report, report[@"reportPath"], &persistenceError)) {
-        report[@"finalReportPersistenceError"] = persistenceError ?:
-            @"final-report-durable-save-failed";
+    BOOL persistFinalReport = ![report[@"finalReportPersistenceRequested"]
+        isEqual:@NO];
+    if (persistFinalReport) {
+        NSString *persistenceError = nil;
+        if (!CNDHailMaryImpSaveDurably(
+                report, report[@"reportPath"], &persistenceError)) {
+            report[@"finalReportPersistenceError"] = persistenceError ?:
+                @"final-report-durable-save-failed";
+        }
     }
     NSDictionary<NSString *, id> *finished = [report copy];
     __sync_lock_release(&gCNDHailMaryImpRedirectRunning);
@@ -338,9 +342,10 @@ BOOL CNDHailMaryImpRedirectIsRunning(void)
     return __sync_fetch_and_add(&gCNDHailMaryImpRedirectRunning, 0) != 0;
 }
 
-void CNDHailMaryImpRedirectRunWithMode(
+static void CNDHailMaryImpRedirectRunWithModeAndPersistence(
     CNDHailMaryProofMode mode,
     CNDHailMaryImpRedirectOperation operation,
+    BOOL persistFinalReport,
     CNDHailMaryImpRedirectCompletion completion)
 {
     if (!completion) return;
@@ -364,6 +369,8 @@ void CNDHailMaryImpRedirectRunWithMode(
         @"productType": @CND_HAIL_MARY_IMP_PRODUCT,
         @"productBuildVersion": @CND_HAIL_MARY_IMP_BUILD,
         @"reportPath": reportPath,
+        @"finalReportPersistenceRequested": @(persistFinalReport),
+        @"localReportWriteCount": @(persistFinalReport ? 1 : 0),
         @"startedAtUnixTime": @([[NSDate date] timeIntervalSince1970]),
         @"confirmed": @NO,
         @"mutationConfirmed": @NO,
@@ -444,7 +451,10 @@ void CNDHailMaryImpRedirectRunWithMode(
 
     BOOL expectRedirectedBefore =
         CNDHailMaryImpExpectedRedirectedBefore(operation);
-    CNDHailMaryProbeRunWithMode(mode, ^(NSDictionary<NSString *, id> *preflightProbe) {
+    void (*runProbe)(CNDHailMaryProofMode, CNDHailMaryProbeCompletion) =
+        persistFinalReport ? CNDHailMaryProbeRunWithMode
+                           : CNDHailMaryProbeRunTransientWithMode;
+    runProbe(mode, ^(NSDictionary<NSString *, id> *preflightProbe) {
         dispatch_async(dispatch_get_global_queue(
             QOS_CLASS_USER_INITIATED, 0), ^{
             report[@"preflightProbe"] = preflightProbe ?: @{};
@@ -680,6 +690,36 @@ void CNDHailMaryImpRedirectRunWithMode(
             CNDHailMaryImpFinish(report, completion);
         });
     });
+}
+
+void CNDHailMaryImpRedirectRunWithMode(
+    CNDHailMaryProofMode mode,
+    CNDHailMaryImpRedirectOperation operation,
+    CNDHailMaryImpRedirectCompletion completion)
+{
+    CNDHailMaryImpRedirectRunWithModeAndPersistence(
+        mode, operation, YES, completion);
+}
+
+void CNDHailMaryImpRedirectObserveWithMode(
+    CNDHailMaryProofMode mode,
+    CNDHailMaryImpRedirectOperation operation,
+    CNDHailMaryImpRedirectCompletion completion)
+{
+    if (!completion) return;
+    if (operation != CNDHailMaryImpRedirectOperationVerifyRedirected &&
+        operation != CNDHailMaryImpRedirectOperationVerifyOriginal) {
+        completion(@{
+            @"confirmed": @NO,
+            @"result": @"refused-observation-mutation",
+            @"message": @"A transient observation accepts verify operations only.",
+            @"kernelWritePrimitiveInvocationCount": @0,
+            @"localReportWriteCount": @0,
+        });
+        return;
+    }
+    CNDHailMaryImpRedirectRunWithModeAndPersistence(
+        mode, operation, NO, completion);
 }
 
 void CNDHailMaryImpRedirectRun(

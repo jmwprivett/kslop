@@ -152,7 +152,7 @@
     PackageQueue *q = [PackageQueue sharedQueue];
     NSInteger count = q.pendingCount;
 
-    if (count == 0) {
+    if (count == 0 || self.isPresentationSuppressed) {
         [self setVisible:NO animated:animated];
         self.accessibilityLabel = nil;
         self.accessibilityHint = nil;
@@ -169,6 +169,13 @@
     self.accessibilityHint = @"Opens the saved queue.";
 
     [self setVisible:YES animated:animated];
+}
+
+- (void)setPresentationSuppressed:(BOOL)presentationSuppressed
+{
+    if (_presentationSuppressed == presentationSuppressed) return;
+    _presentationSuppressed = presentationSuppressed;
+    [self refreshFromQueueAnimated:YES];
 }
 
 - (void)setVisible:(BOOL)visible animated:(BOOL)animated

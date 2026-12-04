@@ -154,7 +154,14 @@ FLASHLIGHT_ON_SYMBOL_NAMES = {
 }
 FLASHLIGHT_SYMBOL_NAMES = FLASHLIGHT_OFF_SYMBOL_NAMES | FLASHLIGHT_ON_SYMBOL_NAMES
 PULSAR_FULL_SIZE_SYMBOLS = set(PULSAR_SYMBOLS) - FLASHLIGHT_SYMBOL_NAMES
-FLASHLIGHT_ARTWORK_SCALE = 1.25
+# The selected artwork includes beam rays, so its alpha extent is 112 px tall
+# while the same flashlight body is 82 px tall in the off artwork. Preserve
+# the off-state pixels-to-symbol ratio instead of fitting both complete alpha
+# extents into the same box; otherwise the on-state body is visibly smaller.
+FLASHLIGHT_OFF_ARTWORK_SCALE = 1.25
+FLASHLIGHT_ON_ARTWORK_SCALE = (
+    FLASHLIGHT_OFF_ARTWORK_SCALE * 112.0 / 82.0
+)
 CAMERA_SYMBOL_NAMES = {"camera.fill"}
 CAMERA_ARTWORK_SCALE = 1.30
 SYMBOL_MASK_MAXIMUM_DIMENSION = 160
@@ -874,8 +881,10 @@ def write_symbol_set(catalog: Path, name: str, png: Path, all_sizes: bool = Fals
 
 
 def symbol_artwork_scale(name: str) -> float:
-    if name in FLASHLIGHT_SYMBOL_NAMES:
-        return FLASHLIGHT_ARTWORK_SCALE
+    if name in FLASHLIGHT_OFF_SYMBOL_NAMES:
+        return FLASHLIGHT_OFF_ARTWORK_SCALE
+    if name in FLASHLIGHT_ON_SYMBOL_NAMES:
+        return FLASHLIGHT_ON_ARTWORK_SCALE
     if name in CAMERA_SYMBOL_NAMES:
         return CAMERA_ARTWORK_SCALE
     control = CONNECTIVITY_SYMBOL_CONTROLS.get(name)

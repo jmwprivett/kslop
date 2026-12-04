@@ -8,6 +8,7 @@
 #import "AppDelegate.h"
 #import "SettingsViewController.h"
 #import "LogTextView.h"
+#import "installer/PackageQueue.h"
 #import "probes/CNDPhysicalEntitlementAuditProbe.h"
 #import "probes/CNDPhysicalIOUserEthernetSignerProbe.h"
 #import "probes/CNDAudioCodecs86969Probe.h"
@@ -334,6 +335,57 @@ static void CNDCmdRun(NSString *command, const char *source,
         });
         return;
     }
+    if ([cmd isEqualToString:@"commit-saved-queue"]) {
+        // Automation uses the same durable PackageQueue admission and commit
+        // path as QueueReviewViewController.  It deliberately does not acquire
+        // KRW, bypass canCommit, or manufacture a terminal result here; the
+        // queue remains the sole owner of execution and lifecycle policy.
+        UIBackgroundTaskIdentifier task =
+            CNDCmdBeginProbeTask(@"cnd-commit-saved-queue");
+        dispatch_async(dispatch_get_main_queue(), ^{
+            PackageQueue *queue = [PackageQueue sharedQueue];
+            CNDQueueExecutionSnapshot *before = queue.executionSnapshot;
+            if (!before.canCommit) {
+                NSDictionary *report = @{
+                    @"command": cmd,
+                    @"result": @"refused-queue-not-committable",
+                    @"before": before.agentRepresentation,
+                    @"after": before.agentRepresentation,
+                    @"commitInFlight": @(queue.commitInFlight),
+                    @"pid": @(getpid()),
+                    @"source": sourceName,
+                };
+                CNDCmdWriteJSON(@"cnd-result.json", report);
+                if (resultHandler) resultHandler(report);
+                CNDCmdEndProbeTask(task);
+                return;
+            }
+
+            [queue commit];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                (int64_t)(250 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+                    CNDQueueExecutionSnapshot *after = queue.executionSnapshot;
+                    BOOL accepted = queue.commitInFlight ||
+                        after.phase != before.phase ||
+                        after.executionStarted != before.executionStarted;
+                    NSDictionary *report = @{
+                        @"command": cmd,
+                        @"result": accepted
+                            ? @"accepted-by-package-queue"
+                            : @"queue-returned-without-starting",
+                        @"before": before.agentRepresentation,
+                        @"after": after.agentRepresentation,
+                        @"commitInFlight": @(queue.commitInFlight),
+                        @"pid": @(getpid()),
+                        @"source": sourceName,
+                    };
+                    CNDCmdWriteJSON(@"cnd-result.json", report);
+                    if (resultHandler) resultHandler(report);
+                    CNDCmdEndProbeTask(task);
+                });
+        });
+        return;
+    }
     UIBackgroundTaskIdentifier task = CNDCmdBeginProbeTask(@"cnd-probe");
     dispatch_async(CNDCmdExecutionQueue(), ^{
         @autoreleasepool {
@@ -601,7 +653,8 @@ BOOL CNDHandleCommandURL(NSURL *url, const char *source)
     NSString *cmd = url.path.lastPathComponent.lowercaseString;
     if (![@[ @"krw-diagnostic", @"krw-update-handoff",
              @"krw-import-recovery-handoff",
-             @"control", @"image", @"queue", @"uat-binding-read",
+             @"control", @"image", @"queue", @"commit-saved-queue",
+             @"uat-binding-read",
              @"uat-binding-write", @"uat-record-state",
              @"uat-e1-observe", @"uat-agx-bootstrap-root",
              @"uat-agx-rtbuddy-alias", @"uat-agx-firmware-preflight",
@@ -702,12 +755,13 @@ static void CNDCmdStartWatcher(void)
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     [self logBootIdentity];
     settings_register_defaults();
+    settings_reconcile_sbc_one_shot_state_on_launch();
+    settings_reconcile_dynamic120_one_shot_state_on_launch();
     log_set_verbose(YES);
     // Match the original KRW lifecycle: cold launch must not touch a parked
     // kernel primitive. Recovery happens only from an explicit KRW action.
-    // Establish Automatic Repair's audio/power lifetime now. The scene's
-    // did-become-active callback consumes the pending "Cyanide opened" repair
-    // once UIKit is foreground, without duplicating the cold-launch request.
+    // Establish the shared Automatic Repair / Fixer Upper audio lifetime now;
+    // launch and foreground transitions do not schedule a repair pass.
     settings_reconcile_snowboard_automatic_repair_lifetime();
     [self installTerminationHandlers];
     // Keeps the live process awake and retains legacy local command pickup. Host
@@ -900,6 +954,31 @@ static void CNDCmdStartWatcher(void)
                 @"--app-library-miniature-presentation-verify-original"]) {
         physicalLaunchAction = ^{
             settings_run_app_library_miniature_static_presentation_verify_original_action();
+        };
+    } else if ([arguments containsObject:
+                @"--cc-volume-speaker-presentation-probe"]) {
+        physicalLaunchAction = ^{
+            settings_run_cc_volume_speaker_presentation_probe_action();
+        };
+    } else if ([arguments containsObject:
+                @"--cc-volume-speaker-presentation-apply"]) {
+        physicalLaunchAction = ^{
+            settings_run_cc_volume_speaker_static_presentation_apply_action();
+        };
+    } else if ([arguments containsObject:
+                @"--cc-volume-speaker-presentation-restore"]) {
+        physicalLaunchAction = ^{
+            settings_run_cc_volume_speaker_static_presentation_restore_action();
+        };
+    } else if ([arguments containsObject:
+                @"--cc-volume-speaker-presentation-verify-redirected"]) {
+        physicalLaunchAction = ^{
+            settings_run_cc_volume_speaker_static_presentation_verify_redirected_action();
+        };
+    } else if ([arguments containsObject:
+                @"--cc-volume-speaker-presentation-verify-original"]) {
+        physicalLaunchAction = ^{
+            settings_run_cc_volume_speaker_static_presentation_verify_original_action();
         };
     } else if ([arguments containsObject:@"--icon-class-audit"]) {
         physicalLaunchAction = ^{

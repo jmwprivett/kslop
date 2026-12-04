@@ -141,7 +141,9 @@ class HailMaryImpRedirectTests(unittest.TestCase):
         self.assertLess(translation, manual)
         self.assertLess(manual, durable)
         self.assertLess(durable, finish)
-        self.assertEqual(run.count("CNDHailMaryProbeRun"), 1)
+        self.assertEqual(run.count("runProbe(mode,"), 1)
+        self.assertIn("CNDHailMaryProbeRunWithMode", run)
+        self.assertIn("CNDHailMaryProbeRunTransientWithMode", run)
         for banned in (
             "CNDHailMaryImpRestartSpotlight",
             "dispatchSelfSIGKILLForExpectedPID",
@@ -178,7 +180,8 @@ class HailMaryImpRedirectTests(unittest.TestCase):
         self.assertNotIn(
             'action": @"sbl-queue-transparency-fix-restore"', settings
         )
-        self.assertIn("[CNDSnowBoardRemix applyIconFixes]", settings)
+        self.assertIn("applyIconFixesIndependently]", settings)
+        self.assertNotIn("[CNDSnowBoardRemix applyIconFixes]", settings)
         self.assertIn("setTransparencyFixEnabled", remix)
         self.assertIn("CNDHailMaryImpRedirectRun", remix)
         self.assertIn("CNDQueuedActionKindTransparencyFix", catalog)
@@ -247,6 +250,27 @@ class HailMaryImpRedirectTests(unittest.TestCase):
             "CNDHailMaryProofModeSharedPair, operation, completion",
             source,
         )
+
+    def test_transparency_fix_classifies_exact_state_before_mutation(self):
+        remix = (ROOT / "Cyanide/installer/CNDSnowBoardRemix.m").read_text()
+        fix = remix.split(
+            "CNDRemixRunTransparencyFixOperation", 1
+        )[1].split(
+            "CNDRemixRunSpecialIconPresentationOperation", 1
+        )[0]
+
+        desired = fix.index("runRedirect(desiredVerificationOperation)")
+        required_before = fix.index(
+            "runRedirect(requiredBeforeVerificationOperation)"
+        )
+        mutation = fix.index("mutationReport = runRedirect(operation)")
+        self.assertLess(desired, required_before)
+        self.assertLess(required_before, mutation)
+        self.assertIn("if (!ok && requiredBeforeStateConfirmed)", fix)
+        self.assertIn('outcomeResult = @"state-unverified"', fix)
+        self.assertIn('apply ? @"already-active" : @"already-restored"', fix)
+        self.assertIn('@"mutationAttempted": @(mutationAttempted)', fix)
+        self.assertIn("No write was attempted", fix)
 
     def test_other_hail_mary_writers_refuse_while_redirect_runs(self):
         for path in LEGACY_WRITERS:

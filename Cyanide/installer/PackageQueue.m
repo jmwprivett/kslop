@@ -24,6 +24,10 @@ NSString * const PackageQueueExecutionDidCompleteNotification =
     @"PackageQueueExecutionDidCompleteNotification";
 NSString * const PackageQueueReadyForRespringNotification =
     @"PackageQueueReadyForRespringNotification";
+NSString * const PackageQueueActivityDidChangeNotification =
+    @"PackageQueueActivityDidChangeNotification";
+NSString * const PackageQueueActivitySnapshotUserInfoKey =
+    @"PackageQueueActivitySnapshot";
 
 static NSString * const kQueuedTransactionDirectory = @"Cyanide/Queue";
 static NSString * const kQueuedTransactionFilename = @"QueuedChanges.v1.plist";
@@ -43,6 +47,7 @@ static NSString * const kLegacySBCustomizerMarkerFailure =
 @property (nonatomic, copy, nullable) NSString *settingsCompletionToken;
 @property (nonatomic, copy) NSArray<NSString *> *coordinatedToggleActionIdentifiers;
 @property (nonatomic) BOOL durableStoreUnavailable;
+@property (nonatomic, strong) CNDQueueActivitySnapshot *mutableActivitySnapshot;
 - (void)beginPendingSettingsRunForCoordinator:(BOOL)coordinated;
 - (Package *)packageInArray:(NSArray<Package *> *)array
                    matching:(Package *)package;
@@ -56,6 +61,13 @@ static NSString * const kLegacySBCustomizerMarkerFailure =
     springBoardPID:(pid_t)springBoardPID
     bootEpoch:(NSTimeInterval)bootEpoch
     generation:(NSString *)generation;
+- (void)publishActivityState:(CNDQueueActivityState)state
+                      action:(nullable CNDQueuedAction *)action
+                       phase:(nullable NSString *)phase
+             completedUnits:(NSUInteger)completedUnits
+                  totalUnits:(NSUInteger)totalUnits
+            bundleIdentifier:(nullable NSString *)bundleIdentifier
+                     message:(nullable NSString *)message;
 @end
 
 static BOOL PackageRequiresThemerTheme(Package *package)
@@ -165,6 +177,26 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
         _installs = [NSMutableArray array];
         _uninstalls = [NSMutableArray array];
         [self hydrateDurableTransaction];
+        NSUInteger totalActions = _transaction.actions.count;
+        NSUInteger completedActions = 0;
+        for (CNDQueuedAction *action in _transaction.actions) {
+            if (action.state == CNDQueuedActionStateSucceeded) completedActions++;
+        }
+        _mutableActivitySnapshot = [[CNDQueueActivitySnapshot alloc]
+            initWithState:CNDQueueActivityStateIdle
+            transactionIdentifier:_transaction.transactionIdentifier
+            actionRecordIdentifier:nil
+            actionKind:nil
+            subjectIdentifier:nil
+            operation:nil
+            phase:nil
+            bundleIdentifier:nil
+            message:nil
+            completedUnitCount:0
+            totalUnitCount:0
+            completedActionCount:completedActions
+            totalActionCount:totalActions
+            updatedAt:NSDate.date];
         [[NSNotificationCenter defaultCenter]
             addObserver:self
                selector:@selector(settingsActionsDidComplete:)
@@ -557,6 +589,98 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
         resumeCoordinatorBeforeRespringAfterSettings:resumeBeforeRespring
         restartBoundaryObserved:restartBoundaryObserved
         durableStoreUnavailable:durableStoreUnavailable];
+}
+
+- (CNDQueueActivitySnapshot *)activitySnapshot
+{
+    @synchronized (self) {
+        CNDQueuedTransaction *transaction = self.transaction;
+        CNDQueueActivitySnapshot *snapshot = self.mutableActivitySnapshot;
+        if (transaction && ![snapshot.transactionIdentifier
+                isEqualToString:transaction.transactionIdentifier]) {
+            NSUInteger completedActions = 0;
+            for (CNDQueuedAction *action in transaction.actions) {
+                if (action.state == CNDQueuedActionStateSucceeded) {
+                    completedActions++;
+                }
+            }
+            snapshot = [[CNDQueueActivitySnapshot alloc]
+                initWithState:CNDQueueActivityStateIdle
+                transactionIdentifier:transaction.transactionIdentifier
+                actionRecordIdentifier:nil
+                actionKind:nil
+                subjectIdentifier:nil
+                operation:nil
+                phase:nil
+                bundleIdentifier:nil
+                message:nil
+                completedUnitCount:0
+                totalUnitCount:0
+                completedActionCount:completedActions
+                totalActionCount:transaction.actions.count
+                updatedAt:NSDate.date];
+            self.mutableActivitySnapshot = snapshot;
+        }
+        return snapshot;
+    }
+}
+
+- (void)publishActivityState:(CNDQueueActivityState)state
+                      action:(CNDQueuedAction *)action
+                       phase:(NSString *)phase
+             completedUnits:(NSUInteger)completedUnits
+                  totalUnits:(NSUInteger)totalUnits
+            bundleIdentifier:(NSString *)bundleIdentifier
+                     message:(NSString *)message
+{
+    CNDQueueActivitySnapshot *snapshot = nil;
+    @synchronized (self) {
+        CNDQueuedTransaction *transaction = self.transaction;
+        CNDQueueActivitySnapshot *previous = self.mutableActivitySnapshot;
+        NSUInteger completedActions = 0;
+        NSUInteger totalActions = transaction.actions.count;
+        for (CNDQueuedAction *candidate in transaction.actions) {
+            if (candidate.state == CNDQueuedActionStateSucceeded) {
+                completedActions++;
+            }
+        }
+        if (!transaction && previous) {
+            completedActions = previous.completedActionCount;
+            totalActions = previous.totalActionCount;
+        }
+        if (state == CNDQueueActivityStateCompleted && totalActions > 0) {
+            completedActions = totalActions;
+        }
+
+        snapshot = [[CNDQueueActivitySnapshot alloc]
+            initWithState:state
+            transactionIdentifier:transaction.transactionIdentifier ?:
+                previous.transactionIdentifier
+            actionRecordIdentifier:action.recordIdentifier
+            actionKind:action.kind
+            subjectIdentifier:action.subjectIdentifier
+            operation:action.operation
+            phase:phase
+            bundleIdentifier:bundleIdentifier
+            message:message
+            completedUnitCount:completedUnits
+            totalUnitCount:totalUnits
+            completedActionCount:completedActions
+            totalActionCount:totalActions
+            updatedAt:NSDate.date];
+        self.mutableActivitySnapshot = snapshot;
+    }
+
+    void (^post)(void) = ^{
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:PackageQueueActivityDidChangeNotification
+                          object:self
+                        userInfo:@{
+                            PackageQueueActivitySnapshotUserInfoKey: snapshot,
+                        }];
+    };
+    if (NSThread.isMainThread) post();
+    else dispatch_async(dispatch_get_main_queue(), post);
 }
 
 - (BOOL)transactionExecutionHasStarted
@@ -1482,14 +1606,43 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                 }
                 return NO;
             }
-            result = settings_apply_snowboard_remix();
+            // Queue-aware counterpart to settings_apply_snowboard_remix().
+            result = settings_apply_snowboard_remix_with_progress(
+                ^(NSString *phase, NSUInteger completed, NSUInteger total,
+                  NSString *bundleIdentifier) {
+                    [self publishActivityState:CNDQueueActivityStateRunning
+                                          action:action
+                                           phase:phase
+                                 completedUnits:completed
+                                      totalUnits:total
+                                bundleIdentifier:bundleIdentifier
+                                         message:nil];
+                });
         } else if (restoringTheme) {
-            result = settings_restore_all_snowboard_remix();
+            // Queue-aware counterpart to settings_restore_all_snowboard_remix().
+            result = settings_restore_all_snowboard_remix_with_progress(
+                ^(NSString *phase, NSUInteger completed, NSUInteger total,
+                  NSString *bundleIdentifier) {
+                    [self publishActivityState:CNDQueueActivityStateRunning
+                                          action:action
+                                           phase:phase
+                                 completedUnits:completed
+                                      totalUnits:total
+                                bundleIdentifier:bundleIdentifier
+                                         message:nil];
+                });
         }
         BOOL ok = [result[@"ok"] boolValue];
         if (ok && applyingTheme &&
             [NSUserDefaults.standardUserDefaults boolForKey:
                 kSettingsSnowBoardRemixInstallConsumerMappings]) {
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"installing-icon-fixes"
+                         completedUnits:0
+                              totalUnits:0
+                        bundleIdentifier:nil
+                                 message:nil];
             NSDictionary<NSString *, id> *iconFixes =
                 [CNDSnowBoardRemix applyIconFixes];
             ok = [iconFixes[@"ok"] boolValue];
@@ -1503,6 +1656,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
             }
         }
         if (ok && restoringTheme) {
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"restoring-icon-fixes"
+                         completedUnits:0
+                              totalUnits:0
+                        bundleIdentifier:nil
+                                 message:nil];
             NSDictionary<NSString *, id> *iconFixes =
                 [CNDSnowBoardRemix restoreIconFixes];
             ok = [iconFixes[@"ok"] boolValue];
@@ -1575,6 +1735,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
 
 - (void)runCoordinatorBeforeRespring
 {
+    [self publishActivityState:CNDQueueActivityStatePreparing
+                          action:nil
+                           phase:@"preparing-system-access"
+                 completedUnits:0
+                      totalUnits:0
+                bundleIdentifier:nil
+                         message:nil];
     NSString *krwFailure = nil;
     if (!settings_prepare_queued_system_actions(&krwFailure)) {
         [self finishCoordinatorWithFailure:krwFailure];
@@ -1614,10 +1781,20 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                         if (candidatePackage.kind != PackageInstallKindToggle) {
                             continue;
                         }
-                        if (![self checkpointActionIdentifier:
-                                candidate.recordIdentifier
-                                                        state:CNDQueuedActionStateRunning
-                                                    lastError:nil] ||
+                        BOOL checkpointed = [self checkpointActionIdentifier:
+                            candidate.recordIdentifier
+                                                   state:CNDQueuedActionStateRunning
+                                               lastError:nil];
+                        if (checkpointed) {
+                            [self publishActivityState:CNDQueueActivityStateRunning
+                                                  action:candidate
+                                                   phase:@"applying"
+                                         completedUnits:0
+                                              totalUnits:0
+                                        bundleIdentifier:nil
+                                                 message:nil];
+                        }
+                        if (!checkpointed ||
                             ![candidatePackage applyCommittedState:
                                 [self queuedActionRequestsInstalledState:candidate]]) {
                             [self finishCoordinatorWithFailure:
@@ -1646,6 +1823,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                     @"A queue checkpoint could not be saved before a system edit."];
                 return;
             }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"applying"
+                         completedUnits:0
+                              totalUnits:0
+                        bundleIdentifier:nil
+                                 message:nil];
             NSString *failure = nil;
             BOOL success = CNDQueuedActionIsPresentationFix(action)
                 ? [self executePresentationFixesAction:action reason:&failure]
@@ -1663,6 +1847,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                 [self finishCoordinatorWithFailure:failure];
                 return;
             }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"action-completed"
+                         completedUnits:1
+                              totalUnits:1
+                        bundleIdentifier:nil
+                                 message:nil];
             if ([action.kind isEqualToString:CNDQueuedActionKindPackage]) {
                 [self removePackageFromMemoryForAction:action];
             }
@@ -1744,6 +1935,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
             log_user("[QUEUE] Post-respring work remains queued; reopen Cyanide and continue the saved queue to finish it.\n");
         }
         [self notifyChange];
+        [self publishActivityState:CNDQueueActivityStateReadyForRespring
+                              action:nil
+                               phase:@"ready-for-respring"
+                     completedUnits:0
+                          totalUnits:0
+                    bundleIdentifier:nil
+                             message:@"Changes are saved and ready for respring."];
         dispatch_async(dispatch_get_main_queue(), ^{
             [[NSNotificationCenter defaultCenter]
                 postNotificationName:PackageQueueReadyForRespringNotification
@@ -2137,18 +2335,7 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
             }
         }
     }
-    BOOL completedSnowBoardAction = NO;
-    for (CNDQueuedAction *action in snapshot.actions) {
-        if ([action.kind isEqualToString:CNDQueuedActionKindSnowBoardRemix]) {
-            completedSnowBoardAction = YES;
-            break;
-        }
-    }
     [self notifyChange];
-    if (finalized && completedSnowBoardAction) {
-        settings_request_snowboard_automatic_repair(
-            @"queued SnowBoard transaction completed");
-    }
     NSString *message = nil;
     if (retained) {
         message = @"Changes applied. Items queued during this run are saved and apply next.";
@@ -2169,6 +2356,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
 
 - (void)continueCoordinatorAfterRespring
 {
+    [self publishActivityState:CNDQueueActivityStatePreparing
+                          action:nil
+                           phase:@"verifying-respring"
+                 completedUnits:0
+                      totalUnits:0
+                bundleIdentifier:nil
+                         message:nil];
     NSArray<CNDQueuedAction *> *actions = nil;
     @synchronized (self) {
         actions = CNDQueuedActionsForExecutionPhase(
@@ -2211,10 +2405,20 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                         if (candidatePackage.kind != PackageInstallKindToggle) {
                             continue;
                         }
-                        if (![self checkpointActionIdentifier:
-                                candidate.recordIdentifier
-                                                        state:CNDQueuedActionStateRunning
-                                                    lastError:nil] ||
+                        BOOL checkpointed = [self checkpointActionIdentifier:
+                            candidate.recordIdentifier
+                                                   state:CNDQueuedActionStateRunning
+                                               lastError:nil];
+                        if (checkpointed) {
+                            [self publishActivityState:CNDQueueActivityStateRunning
+                                                  action:candidate
+                                                   phase:@"applying"
+                                         completedUnits:0
+                                              totalUnits:0
+                                        bundleIdentifier:nil
+                                                 message:nil];
+                        }
+                        if (!checkpointed ||
                             ![candidatePackage applyCommittedState:
                                 [self queuedActionRequestsInstalledState:candidate]]) {
                             [self finishCoordinatorWithFailure:
@@ -2244,6 +2448,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                     @"A post-respring checkpoint could not be saved before execution."];
                 return;
             }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"applying"
+                         completedUnits:0
+                              totalUnits:0
+                        bundleIdentifier:nil
+                                 message:nil];
             NSString *failure = nil;
             BOOL success = CNDQueuedActionIsPresentationFix(action)
                 ? [self executePresentationFixesAction:action reason:&failure]
@@ -2261,6 +2472,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                 [self finishCoordinatorWithFailure:failure];
                 return;
             }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"action-completed"
+                         completedUnits:1
+                              totalUnits:1
+                        bundleIdentifier:nil
+                                 message:nil];
             if ([action.kind isEqualToString:CNDQueuedActionKindPackage]) {
                 [self removePackageFromMemoryForAction:action];
             }
@@ -2321,6 +2539,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
     }
     self.commitInFlight = YES;
     [self notifyChange];
+    [self publishActivityState:CNDQueueActivityStatePreparing
+                          action:nil
+                           phase:hasBoundary ? @"resuming-saved-queue" : @"preparing-queue"
+                 completedUnits:0
+                      totalUnits:0
+                bundleIdentifier:nil
+                         message:nil];
     if (hasBoundary) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             [self resumeCoordinatorAfterVerifiedRespring];
@@ -2387,6 +2612,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
         return;
     }
     [self notifyChange];
+    [self publishActivityState:CNDQueueActivityStatePreparing
+                          action:nil
+                           phase:@"preparing-queue"
+                 completedUnits:0
+                      totalUnits:0
+                bundleIdentifier:nil
+                         message:nil];
 
     NSMutableArray<NSDictionary<NSString *, id> *> *heavyActions =
         [NSMutableArray array];
@@ -2400,10 +2632,24 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
             continue;
         }
         needsRunActions = YES;
-        if (![self updateActionForPackage:package installed:YES
-                                    state:CNDQueuedActionStateRunning
-                                lastError:nil] ||
-            ![package applyCommittedState:YES]) {
+        BOOL checkpointed = [self updateActionForPackage:package installed:YES
+                                                   state:CNDQueuedActionStateRunning
+                                               lastError:nil];
+        if (checkpointed) {
+            CNDQueuedAction *action = nil;
+            @synchronized (self) {
+                action = [self existingActionWithRecordIdentifier:
+                    CNDQueuedRecordIdentifier(package, YES)];
+            }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"staging"
+                         completedUnits:0
+                              totalUnits:0
+                        bundleIdentifier:nil
+                                 message:nil];
+        }
+        if (!checkpointed || ![package applyCommittedState:YES]) {
             preflightFailure = [NSString stringWithFormat:
                 @"Could not stage %@.", package.name ?: package.identifier];
             [self updateActionForPackage:package installed:YES
@@ -2420,10 +2666,24 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                 continue;
             }
             needsRunActions = YES;
-            if (![self updateActionForPackage:package installed:NO
-                                        state:CNDQueuedActionStateRunning
-                                    lastError:nil] ||
-                ![package applyCommittedState:NO]) {
+            BOOL checkpointed = [self updateActionForPackage:package installed:NO
+                                                       state:CNDQueuedActionStateRunning
+                                                   lastError:nil];
+            if (checkpointed) {
+                CNDQueuedAction *action = nil;
+                @synchronized (self) {
+                    action = [self existingActionWithRecordIdentifier:
+                        CNDQueuedRecordIdentifier(package, NO)];
+                }
+                [self publishActivityState:CNDQueueActivityStateRunning
+                                      action:action
+                                       phase:@"staging"
+                             completedUnits:0
+                                  totalUnits:0
+                            bundleIdentifier:nil
+                                     message:nil];
+            }
+            if (!checkpointed || ![package applyCommittedState:NO]) {
                 preflightFailure = [NSString stringWithFormat:
                     @"Could not stage %@.", package.name ?: package.identifier];
                 [self updateActionForPackage:package installed:NO
@@ -2460,6 +2720,18 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                 failure = @"A queue checkpoint could not be saved before a system edit.";
                 break;
             }
+            CNDQueuedAction *runningAction = nil;
+            @synchronized (self) {
+                runningAction = [self existingActionWithRecordIdentifier:
+                    CNDQueuedRecordIdentifier(package, installed)];
+            }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:runningAction
+                                   phase:@"applying"
+                         completedUnits:0
+                              totalUnits:0
+                        bundleIdentifier:nil
+                                 message:nil];
             BOOL success = [package applyCommittedState:installed];
             NSString *itemError = success ? nil : [NSString stringWithFormat:
                 @"%@ failed.", package.name ?: package.identifier];
@@ -2474,6 +2746,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                 failure = itemError;
                 break;
             }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:runningAction
+                                   phase:@"action-completed"
+                         completedUnits:1
+                              totalUnits:1
+                        bundleIdentifier:nil
+                                 message:nil];
             @synchronized (self) {
                 NSMutableArray<Package *> *array = installed
                     ? self.installs : self.uninstalls;
@@ -2497,12 +2776,36 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
 - (void)beginPendingSettingsRunForCoordinator:(BOOL)coordinated
 {
     NSString *token = NSUUID.UUID.UUIDString;
+    BOOL explicitlyIncludesSBCustomizer = NO;
+    CNDQueuedAction *runningAction = nil;
     @synchronized (self) {
+        for (CNDQueuedAction *action in self.transaction.actions) {
+            if (!runningAction && action.state == CNDQueuedActionStateRunning) {
+                runningAction = action;
+            }
+            if ([action.kind isEqualToString:CNDQueuedActionKindPackage] &&
+                [action.subjectIdentifier isEqualToString:
+                    kSBCustomizerPackageIdentifier] &&
+                [action.operation isEqualToString:
+                    CNDQueuedActionOperationInstall] &&
+                action.state == CNDQueuedActionStateRunning) {
+                explicitlyIncludesSBCustomizer = YES;
+                break;
+            }
+        }
         self.settingsCompletionToken = token;
         self.waitingForCoordinatedSettingsCompletion = coordinated;
         self.waitingForSettingsCompletion = !coordinated;
     }
-    settings_run_pending_actions_for_queue_token(token);
+    [self publishActivityState:CNDQueueActivityStateWaiting
+                          action:runningAction
+                           phase:@"applying-runtime-changes"
+                 completedUnits:0
+                      totalUnits:0
+                bundleIdentifier:nil
+                         message:@"Applying the queued runtime configuration."];
+    settings_run_pending_actions_for_queue_token(
+        token, explicitlyIncludesSBCustomizer);
 }
 
 - (void)settingsActionsDidComplete:(NSNotification *)notification
@@ -2554,6 +2857,13 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
                     @"A completed runtime action could not be checkpointed."];
                 return;
             }
+            [self publishActivityState:CNDQueueActivityStateRunning
+                                  action:action
+                                   phase:@"action-completed"
+                         completedUnits:1
+                              totalUnits:1
+                        bundleIdentifier:nil
+                                 message:nil];
             if (action) [self removePackageFromMemoryForAction:action];
         }
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -2683,6 +2993,15 @@ static void CNDPackageQueueRunOnMainThreadSynchronously(
 
 - (void)postCompletionWithSuccess:(BOOL)success message:(NSString *)message
 {
+    [self publishActivityState:success
+            ? CNDQueueActivityStateCompleted
+            : CNDQueueActivityStateFailed
+                          action:nil
+                           phase:success ? @"completed" : @"failed"
+                 completedUnits:success ? 1 : 0
+                      totalUnits:1
+                bundleIdentifier:nil
+                         message:message];
     void (^post)(void) = ^{
         [[NSNotificationCenter defaultCenter]
             postNotificationName:PackageQueueExecutionDidCompleteNotification

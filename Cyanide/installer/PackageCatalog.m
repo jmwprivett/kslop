@@ -32,6 +32,8 @@ static const NSInteger kSecAppSwitcherGrid  = 22;
 static const NSInteger kSecIPADecryptor     = 23;
 static const NSInteger kSecFastLockXLite    = 24;
 static const NSInteger kSecFontChanger      = 25;
+static const NSInteger kSecDynamic120       = 27;
+static const NSInteger kSecCylinderRemade   = 28;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -118,7 +120,7 @@ static const NSInteger kSecFontChanger      = 25;
         Package *sbc = [[Package alloc] initWithIdentifier:@"com.darksword.sbcustomizer"
                                            name:@"SBCustomizer"
                                shortDescription:@"Custom dock count and home screen grid"
-                                longDescription:@"Customizes the dock icon count and the home screen icon grid (columns and rows). Optionally hides icon labels.\n\nAdjust the per-axis counts and the label-hide switch in the Settings tab. The layout applies to the current SpringBoard process; after a respring or reboot it becomes inactive and is not queued again automatically."
+                                longDescription:@"Customizes the dock icon count and the home screen icon grid (columns and rows). Optionally hides icon labels.\n\nAdjust the per-axis counts and the label-hide switch in the Settings tab. The layout applies to the current SpringBoard process. A respring or reboot disables SBCustomizer automatically; it is not queued again unless you explicitly activate it."
                                         version:version
                                          author:@"zeroxjf"
                                        category:@"Home Screen Layout"
@@ -222,7 +224,7 @@ static const NSInteger kSecFontChanger      = 25;
             @"• Gestures may stutter while the App Library is still filling in."
                                         version:version
                                          author:@"zeroxjf"
-                                       category:@"Experimental"
+                                       category:@"Performance"
                                      symbolName:@"sidebar.left"
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsStageStripEnabled
@@ -325,6 +327,39 @@ static const NSInteger kSecFontChanger      = 25;
                                           isNew:YES];
         appSwitcherGrid.settingsSection = kSecAppSwitcherGrid;
         appSwitcherGrid.unstableWarning = @"Beta: patches SpringBoard runtime methods in memory. Respring restores stock, but unsupported builds may glitch the app switcher or crash SpringBoard. Re-run after any respring.";
+
+        Package *dynamic120 = [[Package alloc] initWithIdentifier:@"com.darksword.dynamic120"
+                                           name:@"Dynamic 120 Hz"
+                               shortDescription:@"Prefer 120 Hz without dylib injection"
+                                longDescription:@"A reversible no-injection experiment for ProMotion iPhones. Through the existing SpringBoard RemoteCall session, kslop asks stock SpringBoardFoundation code for an 80-120 Hz update range with 120 Hz preferred. It also asks BacklightServices for its global unrestricted-framerate assertion and reports whether that broader scope was actually confirmed.\n\nNo dylib is loaded into SpringBoard, no method is hooked, no custom executable page is mapped, and no shared-cache word is changed. This cannot make an app render frames it does not request; Low Power Mode, thermal policy, and application-specific caps still apply. Disable, Clean Up, or respring to restore stock policy. Respring and cold launch also turn its one-shot switch off; Dynamic 120 is never requeued automatically."
+                                        version:version
+                                         author:@"zeroxjf"
+                                       category:@"Experimental"
+                                     symbolName:@"gauge.with.dots.needle.67percent"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsDynamic120Enabled
+                                          isNew:YES];
+        dynamic120.settingsSection = kSecDynamic120;
+        dynamic120.experimental = NO;
+        dynamic120.unstableWarning = @"Experimental and not yet physically validated. The SpringBoard-only assertion has a distinct success check; global scope is shown only if BacklightServices confirms acquisition. Expect increased battery use and possible animation or display glitches. Respring restores stock policy.";
+
+        Package *cylinderRemade = [[Package alloc] initWithIdentifier:@"com.darksword.cylinder-remade"
+                                           name:@"Cylinder Remade"
+                               shortDescription:@"27 remapped home-screen page animations"
+                                longDescription:@"A RemoteCall-only port of Ryan Nair's Cylinder Remade. All 27 page and icon effects are manually converted into immutable Core Animation keyframes, then scrubbed from the live home-screen scroll offset by kslop's shared SpringBoard control session.\n\nNo dylib is injected, no SpringBoard method is hooked, and no custom executable page is mapped. Choose the effect in Settings, Apply, then keep kslop alive in the background while using the home screen. Disable, Clean Up, or respring to restore stock page animations."
+                                        version:version
+                                         author:@"Ryan Nair / zeroxjf"
+                                       category:@"Beta"
+                                     symbolName:@"square.stack.3d.up.fill"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsCylinderRemadeEnabled
+                                          isNew:YES];
+        cylinderRemade.settingsSection = kSecCylinderRemade;
+        cylinderRemade.knownIssues = @[
+            @"Keep kslop alive in the background while swiping home-screen pages.",
+            @"Newly created or rebuilt page lists are not picked up until Apply runs again.",
+            @"The corrected Chomp and Wave mappings intentionally repair visible bugs in the upstream formulas.",
+        ];
 
 #if CYANIDE_PRIVATE_TWEAKS_AVAILABLE
         Package *fastLockXLite = [[Package alloc] initWithIdentifier:@"com.darksword.fastlockx-lite"
@@ -548,6 +583,8 @@ static const NSInteger kSecFontChanger      = 25;
             snowboardLite,
             liveWP,
             appSwitcherGrid,
+            dynamic120,
+            cylinderRemade,
         ];
     });
     return list;

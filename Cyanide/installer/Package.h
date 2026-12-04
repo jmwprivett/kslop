@@ -62,6 +62,26 @@ typedef NS_ENUM(NSInteger, PackageInstallKind) {
     PackageInstallKindControlCenterTheming = 8,
 };
 
+/// How a package proves its current state. Every PackageInstallKind must map
+/// to one of these strategies; `Unavailable` is an explicit declaration that
+/// the package is manual-only and must never be presented as verified active.
+typedef NS_ENUM(NSInteger, PackageActiveStateStrategy) {
+    PackageActiveStateStrategyUnavailable = 0,
+    PackageActiveStateStrategyRuntimeAppliedMarker,
+    PackageActiveStateStrategyTransientEpochMarker,
+    PackageActiveStateStrategyLiveReadback,
+};
+
+/// Result of the package's declared state strategy. `Unknown` means saved
+/// configuration exists but the current runtime has not supplied proof.
+typedef NS_ENUM(NSInteger, PackageActiveState) {
+    PackageActiveStateUnavailable = 0,
+    PackageActiveStateInactive,
+    PackageActiveStateUnknown,
+    PackageActiveStatePartial,
+    PackageActiveStateActive,
+};
+
 @interface Package : NSObject
 
 @property (nonatomic, readonly, copy)     NSString *identifier;
@@ -108,9 +128,11 @@ typedef NS_ENUM(NSInteger, PackageInstallKind) {
 @property (nonatomic, readonly, assign) BOOL isInstalled;
 @property (nonatomic, readonly, assign) BOOL isQueuedForApply;
 @property (nonatomic, readonly, assign) BOOL isInstallDisabled;
-/// Ephemeral applied marker for durable mutations whose UI state is valid for
-/// one explicitly-authorized SpringBoard epoch (currently SnowBoard Remix and
-/// Font Changer). This is intentionally distinct from `isInstalled`.
+@property (nonatomic, readonly, assign) PackageActiveStateStrategy activeStateStrategy;
+@property (nonatomic, readonly, assign) PackageActiveState activeState;
+/// Compatibility convenience for call sites that only need the proven-active
+/// case. This is intentionally distinct from `isInstalled`, which represents
+/// saved configuration rather than observed runtime state.
 @property (nonatomic, readonly, assign) BOOL isAppliedForCurrentSystemEpoch;
 
 - (instancetype)initWithIdentifier:(NSString *)identifier

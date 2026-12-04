@@ -14,6 +14,9 @@ extern NSString * const kSettingsRunPatchSandboxExt;
 /// Backward-compatible preference key now presented as SnowBoard Automatic
 /// Repair. Enabling it also owns the background audio lifetime.
 extern NSString * const kSettingsKeepAlive;
+/// SnowBoard shared-cache health monitor. Uses Automatic Repair's audio owner
+/// when needed but has an independent one-minute read-only audit worker.
+extern NSString * const kSettingsFixerUpper;
 
 extern NSString * const kSettingsSBCEnabled;
 extern NSString * const kSettingsSBCDockIcons;
@@ -65,6 +68,9 @@ extern NSString * const kSettingsAxonLiteEnabled;
 extern NSString * const kSettingsTypeBannerEnabled;
 extern NSString * const kSettingsNotificationIslandEnabled;
 extern NSString * const kSettingsAppSwitcherGridEnabled;
+extern NSString * const kSettingsDynamic120Enabled;
+extern NSString * const kSettingsCylinderRemadeEnabled;
+extern NSString * const kSettingsCylinderRemadeEffect;
 
 extern NSString * const kSettingsGravityLiteEnabled;
 extern NSString * const kSettingsGravityLiteDockEnabled;
@@ -117,6 +123,12 @@ extern NSString * const kSettingsQueuedRunCompletionTokenKey;
 BOOL settings_tweak_is_applied(NSString *key);
 
 void settings_register_defaults(void);
+/// Clears SBCustomizer's one-shot enable flag when its recorded SpringBoard
+/// epoch is no longer alive. This performs no KRW acquisition or recovery.
+void settings_reconcile_sbc_one_shot_state_on_launch(void);
+/// Dynamic 120 owns only the current app/SpringBoard session; never convert a
+/// stale persisted switch into an implicit queue action after cold launch.
+void settings_reconcile_dynamic120_one_shot_state_on_launch(void);
 BOOL settings_device_supported(void);
 /// Reconciles Automatic Repair and audio against the preference, durable
 /// SnowBoard ACTIVE marker, and retained recovery data. Main-thread serialized.
@@ -124,13 +136,12 @@ void settings_reconcile_snowboard_automatic_repair_lifetime(void);
 /// Starts/stops SnowBoard Automatic Repair and its background audio lifetime.
 /// Safe to call repeatedly, including once during application launch.
 void settings_apply_snowboard_automatic_repair_enabled(BOOL enabled);
+/// Starts/stops Fixer Upper's representative shared-cache audit.
+void settings_apply_snowboard_fixer_upper_enabled(BOOL enabled);
 /// Shared ownership for automatic repair and queued SnowBoard Apply/Restore.
 /// Automatic repair tries without waiting; queue workers wait off-main.
 BOOL settings_begin_snowboard_mutation(BOOL wait);
 void settings_end_snowboard_mutation(void);
-/// Coalesces a post-operation Automatic Repair request. The request is ignored
-/// when the mode is disabled and never acquires KRW on its own.
-void settings_request_snowboard_automatic_repair(NSString *reason);
 // Opens the Contact email composer (MFMailComposeViewController if Mail is
 // configured, else mailto: fallback) prefilled with the latest diagnostic log
 // inline. Presented from `host`.
@@ -203,7 +214,9 @@ CNDKRWLifecycleSnapshot *settings_current_krw_lifecycle_snapshot(void);
 
 void settings_run_actions(void);
 void settings_run_pending_actions(void);
-void settings_run_pending_actions_for_queue_token(NSString *completionToken);
+void settings_run_pending_actions_for_queue_token(
+    NSString *completionToken,
+    BOOL explicitlyIncludesSBCustomizer);
 /// Runs the exact-build SpringBoard identity-bound self-trace/dylib probe.
 /// This is exported for the one-shot `--springboard-rx-probe` physical launch
 /// path; after persisting its marker result the probe replaces SpringBoard to
@@ -311,6 +324,13 @@ void settings_run_app_library_miniature_static_presentation_restore_action(
 void settings_run_app_library_miniature_static_presentation_verify_redirected_action(
     void);
 void settings_run_app_library_miniature_static_presentation_verify_original_action(
+    void);
+void settings_run_cc_volume_speaker_presentation_probe_action(void);
+void settings_run_cc_volume_speaker_static_presentation_apply_action(void);
+void settings_run_cc_volume_speaker_static_presentation_restore_action(void);
+void settings_run_cc_volume_speaker_static_presentation_verify_redirected_action(
+    void);
+void settings_run_cc_volume_speaker_static_presentation_verify_original_action(
     void);
 /// Runs the read-only Clock/Calendar consumer audit from a launch argument.
 /// It reports the live model class, the inherited Method entry and IMP for

@@ -48,7 +48,7 @@ def build(action: str, output_token: str = "",
         f'-DCND_REFRESH_PROBE_OUTPUT_PATH="{c_literal(REPORT)}"',
         f'-DCND_REFRESH_PROBE_TARGET_BUNDLE="{c_literal(bundle)}"',
         str(SOURCE), "-framework", "Foundation", "-framework", "UIKit",
-        "-framework", "CoreGraphics",
+        "-framework", "CoreGraphics", "-framework", "QuartzCore",
         "-o", str(output),
     ])
     run(["codesign", "-s", "-", "--force", str(output)])
@@ -122,6 +122,15 @@ def main() -> int:
         "switcher-inventory", "reload",
         "folder", "folder-source", "layout", "relayout", "library",
         "bounded", "target-icon", "target-visible", "target-cache", "unlock",
+        "request-unlock", "passcode-unlock", "request-object-unlock",
+        "cover-sheet-dismiss-request",
+        "unlock-request-values", "observe-unlock",
+        "observe-lock-transitions",
+        "authenticated-force-unlock",
+        "home-state", "activate-settings", "dismiss-cover-sheet",
+        "show-home-window",
+        "complete-cover-swipe",
+        "force-home-presentation",
         "target-consumers", "root-cache-rebind", "force-unlock", "read",
     ))
     parser.add_argument("--host", default=None, help="device host (required for live operations)")

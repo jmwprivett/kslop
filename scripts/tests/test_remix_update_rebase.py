@@ -112,7 +112,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
         repair = self.remix[start:end]
         self.assertIn(
             "CNDRemixApplyIconServicesTheme(\n"
-            "            nil, YES, NO, YES, NO, progress, cancellation)",
+            "            nil, YES, NO, YES, NO, NO, progress, cancellation)",
             repair,
         )
         self.assertIn('@"operationMode"] = @"update-repair"', repair)
@@ -145,7 +145,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
         apply = self.remix[start:end]
         self.assertIn(
             "CNDRemixApplyIconServicesTheme(\n"
-            "            nil, YES, NO, NO, NO, progress, cancellation)",
+            "            nil, YES, NO, NO, NO, NO, progress, cancellation)",
             apply,
         )
 

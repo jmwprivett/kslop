@@ -5,7 +5,6 @@
 
 #import "QueueReviewViewController.h"
 #import "PackageQueue.h"
-#import "PackageCatalog.h"
 #import "CNDQueuedActionCatalog.h"
 #import "InstallProgressViewController.h"
 #import "../LogTextView.h"
@@ -14,7 +13,6 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
     QueueReviewSectionStandalone = 0,
     QueueReviewSectionInstall,
     QueueReviewSectionUninstall,
-    QueueReviewSectionReApply,
     QueueReviewSectionCount,
 };
 
@@ -170,20 +168,6 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
     return QueueReviewSectionCount;
 }
 
-- (NSArray<Package *> *)reApplyPackages
-{
-    if ([self queueRequiresRespring]) return @[];
-
-    PackageQueue *q = [PackageQueue sharedQueue];
-    NSMutableArray<Package *> *out = [NSMutableArray array];
-    for (Package *p in [PackageCatalog allPackages]) {
-        if (!p.isInstalled) continue;
-        if ([q intentForPackage:p] == PackageQueueIntentUninstall) continue;
-        [out addObject:p];
-    }
-    return out;
-}
-
 - (NSArray<Package *> *)packagesForSection:(NSInteger)section
 {
     PackageQueue *q = [PackageQueue sharedQueue];
@@ -191,7 +175,6 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
         case QueueReviewSectionStandalone: return @[];
         case QueueReviewSectionInstall:   return q.queuedInstalls;
         case QueueReviewSectionUninstall: return q.queuedUninstalls;
-        case QueueReviewSectionReApply:   return [self reApplyPackages];
         case QueueReviewSectionCount:     return @[];
     }
     return @[];
@@ -260,7 +243,6 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
                 label = @"Deactivate";
             }
             break;
-        case QueueReviewSectionReApply:   label = @"Already Active";   break;
         default:                          return nil;
     }
     return [NSString stringWithFormat:@"%@  ·  %ld", label, (long)list.count];
@@ -276,9 +258,6 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
         case QueueReviewSectionInstall:
             if (![self queueRequiresRespring]) return nil;
             return @"These changes are applied first, then Cyanide resprings because at least one queued item requires it.";
-        case QueueReviewSectionReApply:
-            if ([self reApplyPackages].count == 0) return nil;
-            return @"These are already installed, not new pending changes. Confirming re-runs the chain so RemoteCall-backed tweaks come back after a force-quit. To stop one from running, deactivate it from the Installer tab, or use Reset All Packages in Settings → Quick Actions.";
         default:
             return nil;
     }
@@ -444,19 +423,13 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
                     break;
             }
             break;
-        case QueueReviewSectionReApply:
-            cell.detailTextLabel.text = @"Active; will refresh";
-            cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
-            break;
         default:
             cell.detailTextLabel.text = nil;
             break;
     }
     cell.detailTextLabel.font = [UIFont systemFontOfSize:12.0];
     cell.imageView.image = [UIImage systemImageNamed:pkg.symbolName];
-    cell.imageView.tintColor = (s == QueueReviewSectionReApply)
-        ? UIColor.tertiaryLabelColor
-        : self.view.tintColor;
+    cell.imageView.tintColor = self.view.tintColor;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.accessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
@@ -467,9 +440,8 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
     trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
 {
     if (![PackageQueue sharedQueue].executionSnapshot.canEdit) return nil;
-    // Swipe-to-remove only applies to the pending queue rows. "Will Re-Apply"
-    // is informational — to drop one, the user uninstalls it from the
-    // Installer tab or runs Reset All Packages.
+    // Swipe-to-remove applies only to pending queue rows. Active packages are
+    // intentionally absent from this screen so a cleared queue stays empty.
     QueueReviewSection s = (QueueReviewSection)indexPath.section;
     if (s == QueueReviewSectionStandalone) {
         NSArray<CNDQueuedAction *> *actions =
@@ -512,7 +484,6 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
     CNDQueueExecutionSnapshot *snapshot =
         [PackageQueue sharedQueue].executionSnapshot;
     if (!snapshot.canCommit) return;
-    NSInteger count = snapshot.legacyPendingCount;
 
     InstallProgressViewController *vc = [[InstallProgressViewController alloc] init];
     vc.expectsPackageQueueCompletion = YES;
@@ -522,16 +493,8 @@ typedef NS_ENUM(NSInteger, QueueReviewSection) {
         // SpringBoard has not restarted yet.
         [vc beginSavedQueueRespringCountdown];
     }
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
-    nav.modalPresentationStyle = UIModalPresentationAutomatic;
-    [self presentViewController:nav animated:YES completion:^{
-        log_user("[INSTALLER] ── Applying %ld pending change(s) ──\n", (long)count);
-        CNDQueueExecutionSnapshot *current =
-            [PackageQueue sharedQueue].executionSnapshot;
-        if (current.primaryAction != CNDQueuePrimaryActionRespring) {
-            [[PackageQueue sharedQueue] commit];
-        }
-    }];
+    vc.hidesBottomBarWhenPushed = NO;
+    [self.navigationController pushViewController:vc animated:YES];
 }
 
 - (void)didTapClear

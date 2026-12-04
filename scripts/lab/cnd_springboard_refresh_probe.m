@@ -34,6 +34,12 @@
 static int gCNDRefreshProbeFD = -1;
 static bool gCNDRefreshProbeCompletionDeferred = false;
 static NSUInteger gCNDRefreshProbeRecipeCompletions = 0U;
+static IMP gCNDRefreshProbeOriginalStartUnlock = NULL;
+static IMP gCNDRefreshProbeOriginalFinishUnlock = NULL;
+static IMP gCNDRefreshProbeOriginalCoverUnlock = NULL;
+static IMP gCNDRefreshProbeOriginalCoverTransition = NULL;
+static IMP gCNDRefreshProbeOriginalSetUILocked = NULL;
+static IMP gCNDRefreshProbeOriginalReallySetUILocked = NULL;
 
 static void CNDRefreshProbeLog(const char *format, ...)
     __attribute__((format(printf, 1, 2)));
@@ -50,6 +56,145 @@ static void CNDRefreshProbeLog(const char *format, ...)
     size_t amount = (size_t)length < sizeof(line)
         ? (size_t)length : sizeof(line) - 1U;
     (void)write(gCNDRefreshProbeFD, line, amount);
+}
+
+static void CNDRefreshProbeObservedStartUnlock(id object, SEL selector,
+                                               int source, id options)
+{
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observed-start-unlock object=%p/%s source=%d "
+        "options=%p/%s\n", object, class_getName([object class]), source,
+        options, options ? class_getName([options class]) : "-");
+    ((void (*)(id, SEL, int, id))gCNDRefreshProbeOriginalStartUnlock)(
+        object, selector, source, options);
+}
+
+static BOOL CNDRefreshProbeObservedFinishUnlock(id object, SEL selector,
+                                                int source, id options)
+{
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observed-finish-unlock begin object=%p/%s source=%d "
+        "options=%p/%s\n", object, class_getName([object class]), source,
+        options, options ? class_getName([options class]) : "-");
+    BOOL result = ((BOOL (*)(id, SEL, int, id))
+        gCNDRefreshProbeOriginalFinishUnlock)(object, selector, source, options);
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observed-finish-unlock end source=%d result=%d\n",
+        source, result ? 1 : 0);
+    return result;
+}
+
+static void CNDRefreshProbeObservedCoverUnlock(id object, SEL selector,
+                                               id coverSheet, id request,
+                                               id completion)
+{
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observed-cover-unlock object=%p/%s cover=%p/%s "
+        "request=%p/%s description=%s completion=%p\n", object,
+        class_getName([object class]), coverSheet,
+        coverSheet ? class_getName([coverSheet class]) : "-", request,
+        request ? class_getName([request class]) : "-",
+        request ? [[request description] UTF8String] : "-", completion);
+    ((void (*)(id, SEL, id, id, id))gCNDRefreshProbeOriginalCoverUnlock)(
+        object, selector, coverSheet, request, completion);
+}
+
+static void CNDRefreshProbeObservedCoverTransition(id object, SEL selector,
+                                                   BOOL dismissed,
+                                                   double velocity)
+{
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observed-cover-transition object=%p/%s "
+        "dismissed=%d velocity=%.9f\n", object,
+        object ? class_getName([object class]) : "-",
+        dismissed ? 1 : 0, velocity);
+    ((void (*)(id, SEL, BOOL, double))
+        gCNDRefreshProbeOriginalCoverTransition)(
+            object, selector, dismissed, velocity);
+}
+
+static void CNDRefreshProbeLogLockTransition(const char *stage, id object,
+                                             BOOL locked)
+{
+    NSArray<NSString *> *symbols = [NSThread callStackSymbols];
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observed-lock-transition stage=%s object=%p/%s "
+        "locked=%d stack=%s\n", stage, object,
+        object ? class_getName([object class]) : "-", locked ? 1 : 0,
+        symbols ? [[symbols componentsJoinedByString:@" | "] UTF8String]
+                : "-");
+}
+
+static void CNDRefreshProbeObservedSetUILocked(id object, SEL selector,
+                                               BOOL locked)
+{
+    CNDRefreshProbeLogLockTransition("set-begin", object, locked);
+    ((void (*)(id, SEL, BOOL))gCNDRefreshProbeOriginalSetUILocked)(
+        object, selector, locked);
+    CNDRefreshProbeLogLockTransition("set-end", object, locked);
+}
+
+static void CNDRefreshProbeObservedReallySetUILocked(id object, SEL selector,
+                                                     BOOL locked)
+{
+    CNDRefreshProbeLogLockTransition("really-set-begin", object, locked);
+    ((void (*)(id, SEL, BOOL))gCNDRefreshProbeOriginalReallySetUILocked)(
+        object, selector, locked);
+    CNDRefreshProbeLogLockTransition("really-set-end", object, locked);
+}
+
+static bool CNDRefreshProbeObserveLockTransitions(void)
+{
+    Class cls = objc_getClass("SBLockScreenManager");
+    if (!cls) return false;
+    Method set = class_getInstanceMethod(
+        cls, sel_registerName("_setUILocked:"));
+    Method reallySet = class_getInstanceMethod(
+        cls, sel_registerName("_reallySetUILocked:"));
+    if (!set || !reallySet) return false;
+    gCNDRefreshProbeOriginalSetUILocked = method_setImplementation(
+        set, (IMP)CNDRefreshProbeObservedSetUILocked);
+    gCNDRefreshProbeOriginalReallySetUILocked = method_setImplementation(
+        reallySet, (IMP)CNDRefreshProbeObservedReallySetUILocked);
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observe-lock-transitions installed set=%p "
+        "really-set=%p\n", gCNDRefreshProbeOriginalSetUILocked,
+        gCNDRefreshProbeOriginalReallySetUILocked);
+    return true;
+}
+
+static bool CNDRefreshProbeObserveUnlock(void)
+{
+    Class cls = objc_getClass("SBLockScreenManager");
+    if (!cls) return false;
+    Method start = class_getInstanceMethod(
+        cls, sel_registerName("startUIUnlockFromSource:withOptions:"));
+    Method finish = class_getInstanceMethod(
+        cls, sel_registerName("_finishUIUnlockFromSource:withOptions:"));
+    Method cover = class_getInstanceMethod(
+        cls, sel_registerName(
+            "coverSheetViewController:unlockWithRequest:completion:"));
+    Class slidingClass = objc_getClass("SBCoverSheetSlidingViewController");
+    Method transition = class_getInstanceMethod(
+        slidingClass,
+        sel_registerName("_performTransitionToDismissed:velocity:"));
+    if (!start || !finish || !cover || !transition) return false;
+    gCNDRefreshProbeOriginalStartUnlock = method_setImplementation(
+        start, (IMP)CNDRefreshProbeObservedStartUnlock);
+    gCNDRefreshProbeOriginalFinishUnlock = method_setImplementation(
+        finish, (IMP)CNDRefreshProbeObservedFinishUnlock);
+    gCNDRefreshProbeOriginalCoverUnlock = method_setImplementation(
+        cover, (IMP)CNDRefreshProbeObservedCoverUnlock);
+    gCNDRefreshProbeOriginalCoverTransition = method_setImplementation(
+        transition, (IMP)CNDRefreshProbeObservedCoverTransition);
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] observe-unlock installed start=%p finish=%p cover=%p "
+        "transition=%p\n",
+        gCNDRefreshProbeOriginalStartUnlock,
+        gCNDRefreshProbeOriginalFinishUnlock,
+        gCNDRefreshProbeOriginalCoverUnlock,
+        gCNDRefreshProbeOriginalCoverTransition);
+    return true;
 }
 
 static bool CNDRefreshProbeRelevantSelector(const char *name)
@@ -77,13 +222,14 @@ static bool CNDRefreshProbeRelevantSelector(const char *name)
 static void CNDRefreshProbeDumpMethods(Class cls, bool classMethods)
 {
     if (!cls) return;
+    bool dumpAll = !strcmp(class_getName(cls), "SBLockScreenUnlockRequest");
     Class owner = classMethods ? object_getClass(cls) : cls;
     unsigned count = 0U;
     Method *methods = class_copyMethodList(owner, &count);
     for (unsigned index = 0; methods && index < count; index++) {
         SEL selector = method_getName(methods[index]);
         const char *name = selector ? sel_getName(selector) : NULL;
-        if (!CNDRefreshProbeRelevantSelector(name)) continue;
+        if (!dumpAll && !CNDRefreshProbeRelevantSelector(name)) continue;
         CNDRefreshProbeLog(
             "[CND_REFRESH] method class=%s kind=%c selector=%s types=%s "
             "imp=%p\n", class_getName(cls), classMethods ? '+' : '-',
@@ -169,7 +315,7 @@ static bool CNDRefreshProbeUnlock(void)
         return false;
     }
     BOOL result = ((BOOL (*)(id, SEL, int, id))objc_msgSend)(
-        manager, selector, 0, nil);
+        manager, selector, 17, nil);
     id coverSheet = CNDRefreshProbeNoArgument(
         manager, "coverSheetViewController");
     SEL responseSelector = sel_registerName("respondToUIUnlockFromSource:");
@@ -177,7 +323,7 @@ static bool CNDRefreshProbeUnlock(void)
         [coverSheet respondsToSelector:responseSelector];
     if (responded) {
         ((void (*)(id, SEL, int))objc_msgSend)(
-            coverSheet, responseSelector, 0);
+            coverSheet, responseSelector, 17);
     }
     bool after = [manager respondsToSelector:lockedSelector]
         ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
@@ -186,6 +332,169 @@ static bool CNDRefreshProbeUnlock(void)
         manager, class_getName([manager class]), before ? 1 : 0,
         result ? 1 : 0, after ? 1 : 0);
     return result || !after;
+}
+
+static bool CNDRefreshProbeRequestUnlock(void)
+{
+    Class cls = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(cls, "sharedInstance");
+    SEL lockedSelector = sel_registerName("isUILocked");
+    bool before = manager && [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
+    const char *selectorName = "lockScreenViewControllerRequestsUnlock";
+    SEL selector = sel_registerName(selectorName);
+    if (!manager || ![manager respondsToSelector:selector]) {
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] request-unlock unavailable manager=%p/%s "
+            "before=%d\n", manager,
+            manager ? class_getName([manager class]) : "-",
+            before ? 1 : 0);
+        return false;
+    }
+    ((void (*)(id, SEL))objc_msgSend)(manager, selector);
+    bool after = [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] request-unlock manager=%p/%s before=%d after=%d\n",
+        manager, class_getName([manager class]), before ? 1 : 0,
+        after ? 1 : 0);
+    return true;
+}
+
+static bool CNDRefreshProbePasscodeUnlock(void)
+{
+    Class cls = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(cls, "sharedInstance");
+    SEL lockedSelector = sel_registerName("isUILocked");
+    bool before = manager && [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
+    const char *selectorName = "_attemptUnlockWithPasscode:finishUIUnlock:";
+    SEL selector = sel_registerName(selectorName);
+    if (!manager || ![manager respondsToSelector:selector]) {
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] passcode-unlock unavailable manager=%p/%s "
+            "before=%d\n", manager,
+            manager ? class_getName([manager class]) : "-",
+            before ? 1 : 0);
+        return false;
+    }
+    BOOL result = ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(
+        manager, selector, @"", YES);
+    bool after = [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] passcode-unlock manager=%p/%s before=%d result=%d "
+        "after=%d\n", manager, class_getName([manager class]),
+        before ? 1 : 0, result ? 1 : 0, after ? 1 : 0);
+    return result || !after;
+}
+
+static bool CNDRefreshProbeRequestObjectUnlock(void)
+{
+    Class managerClass = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(managerClass, "sharedInstance");
+    SEL lockedSelector = sel_registerName("isUILocked");
+    bool before = manager && [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
+    Class requestClass = objc_getClass("SBLockScreenUnlockRequest");
+    id request = requestClass ? [[requestClass alloc] init] : nil;
+    if ([request respondsToSelector:@selector(setValue:forKey:)]) {
+        [request setValue:@17 forKey:@"source"];
+        [request setValue:@3 forKey:@"intent"];
+        [request setValue:@YES forKey:@"confirmedNotInPocket"];
+        [request setValue:@"Cyanide VM unlock" forKey:@"name"];
+    }
+    SEL selector = sel_registerName("unlockWithRequest:completion:");
+    if (!manager || !request || ![manager respondsToSelector:selector]) {
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] request-object-unlock unavailable manager=%p/%s "
+            "request=%p/%s before=%d\n", manager,
+            manager ? class_getName([manager class]) : "-", request,
+            request ? class_getName([request class]) : "-",
+            before ? 1 : 0);
+        return false;
+    }
+    BOOL result = ((BOOL (*)(id, SEL, id, id))objc_msgSend)(
+        manager, selector, request, nil);
+    id coverSheet = CNDRefreshProbeNoArgument(
+        manager, "coverSheetViewController");
+    SEL coverSelector = sel_registerName(
+        "coverSheetViewController:unlockWithRequest:completion:");
+    bool coverRequested = !result && coverSheet &&
+        [manager respondsToSelector:coverSelector];
+    if (coverRequested) {
+        ((void (*)(id, SEL, id, id, id))objc_msgSend)(
+            manager, coverSelector, coverSheet, request, nil);
+    }
+    bool after = [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] request-object-unlock manager=%p/%s request=%p/%s "
+        "description=%s before=%d result=%d coverRequested=%d after=%d\n", manager,
+        class_getName([manager class]), request,
+        class_getName([request class]),
+        [[request description] UTF8String] ?: "-", before ? 1 : 0,
+        result ? 1 : 0, coverRequested ? 1 : 0, after ? 1 : 0);
+    return result || coverRequested || !after;
+}
+
+static bool CNDRefreshProbeCoverSheetDismissRequest(void)
+{
+    Class managerClass = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(managerClass, "sharedInstance");
+    Class requestClass = objc_getClass("SBLockScreenUnlockRequest");
+    id request = requestClass ? [[requestClass alloc] init] : nil;
+    if ([request respondsToSelector:@selector(setValue:forKey:)]) {
+        [request setValue:@25 forKey:@"source"];
+        [request setValue:@1 forKey:@"intent"];
+        [request setValue:@YES forKey:@"confirmedNotInPocket"];
+        [request setValue:@"Cyanide VM CoverSheet dismissal" forKey:@"name"];
+    }
+    SEL selector = sel_registerName("unlockWithRequest:completion:");
+    if (!manager || !request || ![manager respondsToSelector:selector]) {
+        return false;
+    }
+    BOOL result = ((BOOL (*)(id, SEL, id, id))objc_msgSend)(
+        manager, selector, request, nil);
+    id coverSheet = CNDRefreshProbeNoArgument(
+        manager, "coverSheetViewController");
+    SEL coverSelector = sel_registerName(
+        "coverSheetViewController:unlockWithRequest:completion:");
+    bool delegated = !result && coverSheet &&
+        [manager respondsToSelector:coverSelector];
+    if (delegated) {
+        ((void (*)(id, SEL, id, id, id))objc_msgSend)(
+            manager, coverSelector, coverSheet, request, nil);
+    }
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] cover-sheet-dismiss-request manager=%p/%s "
+        "request=%p/%s description=%s result=%d delegated=%d\n",
+        manager, manager ? class_getName([manager class]) : "-", request,
+        request ? class_getName([request class]) : "-",
+        [[request description] UTF8String] ?: "-", result ? 1 : 0,
+        delegated ? 1 : 0);
+    return result || delegated;
+}
+
+static bool CNDRefreshProbeUnlockRequestValues(void)
+{
+    Class requestClass = objc_getClass("SBLockScreenUnlockRequest");
+    if (!requestClass) return false;
+    for (int source = 0; source <= 32; source++) {
+        id request = [[requestClass alloc] init];
+        [request setValue:@(source) forKey:@"source"];
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] unlock-request-source value=%d description=%s\n",
+            source, [[request description] UTF8String] ?: "-");
+    }
+    for (int intent = 0; intent <= 16; intent++) {
+        id request = [[requestClass alloc] init];
+        [request setValue:@(intent) forKey:@"intent"];
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] unlock-request-intent value=%d description=%s\n",
+            intent, [[request description] UTF8String] ?: "-");
+    }
+    return true;
 }
 
 static bool CNDRefreshProbeForceUnlock(void)
@@ -198,29 +507,462 @@ static bool CNDRefreshProbeForceUnlock(void)
     SEL selector = sel_registerName(
         "_finishUIUnlockFromSource:withOptions:");
     if (!manager || ![manager respondsToSelector:selector]) return false;
-    BOOL result = ((BOOL (*)(id, SEL, int, id))objc_msgSend)(
-        manager, selector, 0, nil);
     id coverSheet = CNDRefreshProbeNoArgument(
         manager, "coverSheetViewController");
     bool prepared = CNDRefreshProbeVoidNoArgument(
         coverSheet, "prepareForUIUnlock");
+    BOOL result = ((BOOL (*)(id, SEL, int, id))objc_msgSend)(
+        manager, selector, 17, nil);
+    SEL respondSelector = sel_registerName("respondToUIUnlockFromSource:");
+    bool responded = coverSheet &&
+        [coverSheet respondsToSelector:respondSelector];
+    if (responded) {
+        ((void (*)(id, SEL, int))objc_msgSend)(
+            coverSheet, respondSelector, 17);
+    }
     SEL finishSelector = sel_registerName("finishUIUnlockFromSource:");
     bool finished = coverSheet &&
         [coverSheet respondsToSelector:finishSelector];
     if (finished) {
         ((void (*)(id, SEL, int))objc_msgSend)(
-            coverSheet, finishSelector, 0);
+            coverSheet, finishSelector, 17);
     }
+    SEL dismissedSelector = sel_registerName("dismissed");
+    bool dismissedBefore = coverSheet &&
+        [coverSheet respondsToSelector:dismissedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, dismissedSelector)
+        : false;
+    bool visibilitySet = CNDRefreshProbeVoidBoolean(
+        coverSheet, "setCoverSheetIsVisible:", NO);
+    bool dismissedSet = CNDRefreshProbeVoidBoolean(
+        coverSheet, "_setDismissed:", YES);
+    bool didDismissSet = CNDRefreshProbeVoidBoolean(
+        coverSheet, "_setDidDismissSinceScreenOn:", YES);
+    bool transitionEnded = CNDRefreshProbeVoidNoArgument(
+        coverSheet, "endCoverSheetTransition");
+    bool lockScreenDismissed = CNDRefreshProbeVoidNoArgument(
+        manager, "lockScreenViewControllerDidDismiss");
+    Class workspaceClass = objc_getClass("SBMainWorkspace");
+    id workspace = CNDRefreshProbeNoArgument(
+        workspaceClass, "sharedInstance");
+    bool workspaceDismissed = CNDRefreshProbeVoidNoArgument(
+        workspace, "_coversheetDidDismiss");
+    Class iconControllerClass = objc_getClass("SBIconController");
+    id iconController = CNDRefreshProbeNoArgument(
+        iconControllerClass, "sharedInstance");
+    id iconManager = CNDRefreshProbeNoArgument(
+        iconController, "iconManager");
+    bool homeIconsPresented = CNDRefreshProbeVoidBoolean(
+        iconManager, "presentHomeScreenIconsAnimated:", NO);
+    bool dismissedAfter = coverSheet &&
+        [coverSheet respondsToSelector:dismissedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(coverSheet, dismissedSelector)
+        : false;
     bool after = [manager respondsToSelector:lockedSelector]
         ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : false;
     CNDRefreshProbeLog(
         "[CND_REFRESH] force-unlock manager=%p/%s before=%d result=%d "
-        "after=%d cover-sheet=%p/%s prepared=%d finished=%d\n",
+        "after=%d cover-sheet=%p/%s prepared=%d finished=%d "
+        "responded=%d "
+        "dismissed=%d->%d visibilitySet=%d dismissedSet=%d "
+        "didDismissSet=%d transitionEnded=%d lockScreenDismissed=%d "
+        "workspace=%p/%s workspaceDismissed=%d iconManager=%p/%s "
+        "homeIconsPresented=%d\n",
         manager, class_getName([manager class]),
         before ? 1 : 0, result ? 1 : 0, after ? 1 : 0,
         coverSheet, coverSheet ? class_getName([coverSheet class]) : "-",
-        prepared ? 1 : 0, finished ? 1 : 0);
-    return result || !after;
+        prepared ? 1 : 0, finished ? 1 : 0, responded ? 1 : 0,
+        dismissedBefore ? 1 : 0, dismissedAfter ? 1 : 0,
+        visibilitySet ? 1 : 0, dismissedSet ? 1 : 0,
+        didDismissSet ? 1 : 0, transitionEnded ? 1 : 0,
+        lockScreenDismissed ? 1 : 0, workspace,
+        workspace ? class_getName([workspace class]) : "-",
+        workspaceDismissed ? 1 : 0, iconManager,
+        iconManager ? class_getName([iconManager class]) : "-",
+        homeIconsPresented ? 1 : 0);
+    return (result || !after) && dismissedAfter;
+}
+
+static bool CNDRefreshProbeAuthenticatedForceUnlock(void)
+{
+    Class cls = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(cls, "sharedInstance");
+    SEL selector = sel_registerName(
+        "_attemptUnlockWithPasscode:finishUIUnlock:");
+    if (!manager || ![manager respondsToSelector:selector]) return false;
+    BOOL authenticated = ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(
+        manager, selector, @"", NO);
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] authenticated-force-unlock manager=%p/%s "
+        "authenticated=%d\n", manager, class_getName([manager class]),
+        authenticated ? 1 : 0);
+    if (!authenticated) return false;
+    return CNDRefreshProbeForceUnlock();
+}
+
+static void CNDRefreshProbeLogViewState(const char *name, id object)
+{
+    UIView *view = [object isKindOfClass:[UIView class]] ? object : nil;
+    if (!view && [object respondsToSelector:@selector(viewIfLoaded)]) {
+        view = ((id (*)(id, SEL))objc_msgSend)(
+            object, @selector(viewIfLoaded));
+    }
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] home-state name=%s object=%p/%s view=%p/%s "
+        "superview=%p/%s window=%p/%s hidden=%d alpha=%.6f "
+        "layer-hidden=%d layer-opacity=%.6f presentation-opacity=%.6f "
+        "transform={%.6f,%.6f,%.6f,%.6f} "
+        "frame={{%.3f,%.3f},{%.3f,%.3f}}\n", name, object,
+        object ? class_getName([object class]) : "-", view,
+        view ? class_getName([view class]) : "-", view.superview,
+        view.superview ? class_getName([view.superview class]) : "-",
+        view.window, view.window ? class_getName([view.window class]) : "-",
+        view ? (view.hidden ? 1 : 0) : -1, view ? view.alpha : -1.0,
+        view ? (view.layer.hidden ? 1 : 0) : -1,
+        view ? view.layer.opacity : -1.0,
+        view.layer.presentationLayer ? view.layer.presentationLayer.opacity
+                                    : -1.0,
+        view ? view.transform.a : 0.0, view ? view.transform.d : 0.0,
+        view ? view.transform.tx : 0.0, view ? view.transform.ty : 0.0,
+        view ? view.frame.origin.x : 0.0, view ? view.frame.origin.y : 0.0,
+        view ? view.frame.size.width : 0.0, view ? view.frame.size.height : 0.0);
+}
+
+static bool CNDRefreshProbeInterestingHomeView(UIView *view)
+{
+    const char *name = class_getName([view class]);
+    return name && (strstr(name, "Icon") || strstr(name, "List") ||
+        strstr(name, "Folder") || strstr(name, "Dock") ||
+        strstr(name, "Scroll") || strstr(name, "Content"));
+}
+
+static void CNDRefreshProbeLogHomeViewTree(UIView *view, NSUInteger depth)
+{
+    if (!view || depth > 8U) return;
+    if (CNDRefreshProbeInterestingHomeView(view)) {
+        CGPoint offset = CGPointZero;
+        CGSize contentSize = CGSizeZero;
+        CALayer *presentation = (CALayer *)view.layer.presentationLayer;
+        if (!presentation) presentation = view.layer;
+        CATransform3D transform = presentation.transform;
+        NSString *animationKeys = [[view.layer animationKeys] description];
+        if ([view isKindOfClass:[UIScrollView class]]) {
+            offset = ((UIScrollView *)view).contentOffset;
+            contentSize = ((UIScrollView *)view).contentSize;
+        }
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] home-view depth=%lu object=%p/%s super=%p/%s "
+            "hidden=%d alpha=%.6f layer-opacity=%.6f subviews=%lu "
+            "frame={{%.3f,%.3f},{%.3f,%.3f}} offset={%.3f,%.3f} "
+            "content={%.3f,%.3f} presentation-position={%.3f,%.3f} "
+            "presentation-opacity=%.6f presentation-transform="
+            "{%.6f,%.6f,%.6f,%.6f,%.6f,%.6f} animations=%s\n",
+            (unsigned long)depth, view,
+            class_getName([view class]), view.superview,
+            view.superview ? class_getName([view.superview class]) : "-",
+            view.hidden ? 1 : 0, view.alpha, view.layer.opacity,
+            (unsigned long)view.subviews.count, view.frame.origin.x,
+            view.frame.origin.y, view.frame.size.width, view.frame.size.height,
+            offset.x, offset.y, contentSize.width, contentSize.height,
+            presentation.position.x, presentation.position.y,
+            presentation.opacity, transform.m11, transform.m22,
+            transform.m33, transform.m41, transform.m42, transform.m43,
+            animationKeys ? [animationKeys UTF8String] : "-");
+    }
+    for (UIView *subview in view.subviews) {
+        CNDRefreshProbeLogHomeViewTree(subview, depth + 1U);
+    }
+}
+
+static bool CNDRefreshProbeHomeState(void)
+{
+    Class controllerClass = objc_getClass("SBIconController");
+    id controller = CNDRefreshProbeNoArgument(
+        controllerClass, "sharedInstance");
+    id manager = CNDRefreshProbeNoArgument(controller, "iconManager");
+    id rootController = CNDRefreshProbeNoArgument(
+        manager, "rootFolderController");
+    id rootView = CNDRefreshProbeNoArgument(
+        rootController, "rootFolderViewIfLoaded");
+    SEL visibleSelector = sel_registerName("isRootFolderContentVisible");
+    BOOL contentVisible = manager &&
+        [manager respondsToSelector:visibleSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, visibleSelector) : NO;
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] home-state controller=%p/%s manager=%p/%s "
+        "root-controller=%p/%s root-content-visible=%d\n", controller,
+        controller ? class_getName([controller class]) : "-", manager,
+        manager ? class_getName([manager class]) : "-", rootController,
+        rootController ? class_getName([rootController class]) : "-",
+        contentVisible ? 1 : 0);
+    CNDRefreshProbeLogViewState("root-controller", rootController);
+    CNDRefreshProbeLogViewState("root-view", rootView);
+    UIView *ancestor = [rootController respondsToSelector:@selector(viewIfLoaded)]
+        ? ((id (*)(id, SEL))objc_msgSend)(rootController,
+                                         @selector(viewIfLoaded))
+        : nil;
+    while (ancestor) {
+        CNDRefreshProbeLogViewState("root-ancestor", ancestor);
+        ancestor = ancestor.superview;
+    }
+    CNDRefreshProbeLogHomeViewTree(rootView, 0U);
+    NSUInteger windowIndex = 0U;
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        [windows addObjectsFromArray:((UIWindowScene *)scene).windows];
+    }
+    for (UIWindow *window in windows) {
+        CNDRefreshProbeLog(
+            "[CND_REFRESH] home-window index=%lu object=%p/%s hidden=%d "
+            "alpha=%.6f level=%.3f key=%d root=%p/%s frame={{%.3f,%.3f},"
+            "{%.3f,%.3f}}\n", (unsigned long)windowIndex++, window,
+            class_getName([window class]), window.hidden ? 1 : 0,
+            window.alpha, window.windowLevel, window.isKeyWindow ? 1 : 0,
+            window.rootViewController,
+            window.rootViewController
+                ? class_getName([window.rootViewController class]) : "-",
+            window.frame.origin.x, window.frame.origin.y,
+            window.frame.size.width, window.frame.size.height);
+    }
+    return controller && manager && rootController && rootView;
+}
+
+static bool CNDRefreshProbeActivateSettings(void)
+{
+    Class applicationControllerClass = objc_getClass(
+        "SBApplicationController");
+    id applicationController = CNDRefreshProbeNoArgument(
+        applicationControllerClass, "sharedInstance");
+    SEL applicationSelector = sel_registerName(
+        "applicationWithBundleIdentifier:");
+    id application = applicationController &&
+        [applicationController respondsToSelector:applicationSelector]
+        ? ((id (*)(id, SEL, id))objc_msgSend)(
+            applicationController, applicationSelector,
+            @"com.apple.Preferences") : nil;
+    Class uiControllerClass = objc_getClass("SBUIController");
+    id uiController = CNDRefreshProbeNoArgument(
+        uiControllerClass, "sharedInstance");
+    SEL activateSelector = sel_registerName(
+        "_activateApplicationFromAccessibility:");
+    bool invoked = uiController && application &&
+        [uiController respondsToSelector:activateSelector];
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] activate-settings application-controller=%p/%s "
+        "application=%p/%s ui-controller=%p/%s selector=%s invoked=%d\n",
+        applicationController,
+        applicationController
+            ? class_getName([applicationController class]) : "-",
+        application, application ? class_getName([application class]) : "-",
+        uiController, uiController ? class_getName([uiController class]) : "-",
+        sel_getName(activateSelector), invoked ? 1 : 0);
+    if (invoked) {
+        ((void (*)(id, SEL, id))objc_msgSend)(
+            uiController, activateSelector, application);
+    }
+    return invoked;
+}
+
+static bool CNDRefreshProbeDismissCoverSheet(void)
+{
+    Class managerClass = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(managerClass, "sharedInstance");
+    id coverSheet = CNDRefreshProbeNoArgument(
+        manager, "coverSheetViewController");
+    UIView *coverView = [coverSheet respondsToSelector:@selector(viewIfLoaded)]
+        ? ((id (*)(id, SEL))objc_msgSend)(coverSheet,
+                                         @selector(viewIfLoaded))
+        : nil;
+    id slidingController = coverView.window.rootViewController;
+    SEL selector = sel_registerName(
+        "_dismissCoverSheetAnimated:forcingTransition:"
+        "ignoringPreflightRequirements:withCompletion:");
+    SEL lockedSelector = sel_registerName("isUILocked");
+    SEL visibleSelector = sel_registerName("isLockScreenVisible");
+    BOOL lockedBefore = manager && [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : NO;
+    BOOL visibleBefore = manager &&
+        [manager respondsToSelector:visibleSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, visibleSelector) : NO;
+    bool invoked = slidingController &&
+        [slidingController respondsToSelector:selector];
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] dismiss-cover-sheet manager=%p/%s cover=%p/%s "
+        "window=%p/%s sliding=%p/%s locked-before=%d visible-before=%d "
+        "selector=%s invoked=%d\n", manager,
+        manager ? class_getName([manager class]) : "-", coverSheet,
+        coverSheet ? class_getName([coverSheet class]) : "-",
+        coverView.window,
+        coverView.window ? class_getName([coverView.window class]) : "-",
+        slidingController,
+        slidingController ? class_getName([slidingController class]) : "-",
+        lockedBefore ? 1 : 0, visibleBefore ? 1 : 0,
+        sel_getName(selector), invoked ? 1 : 0);
+    if (invoked) {
+        ((void (*)(id, SEL, BOOL, BOOL, BOOL, id))objc_msgSend)(
+            slidingController, selector, NO, YES, YES, nil);
+    }
+    BOOL lockedAfter = manager && [manager respondsToSelector:lockedSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, lockedSelector) : NO;
+    BOOL visibleAfter = manager &&
+        [manager respondsToSelector:visibleSelector]
+        ? ((BOOL (*)(id, SEL))objc_msgSend)(manager, visibleSelector) : NO;
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] dismiss-cover-sheet immediate locked-after=%d "
+        "visible-after=%d\n", lockedAfter ? 1 : 0,
+        visibleAfter ? 1 : 0);
+    return invoked;
+}
+
+static bool CNDRefreshProbeShowHomeWindow(void)
+{
+    Class controllerClass = objc_getClass("SBIconController");
+    id controller = CNDRefreshProbeNoArgument(
+        controllerClass, "sharedInstance");
+    id manager = CNDRefreshProbeNoArgument(controller, "iconManager");
+    id rootController = CNDRefreshProbeNoArgument(
+        manager, "rootFolderController");
+    UIView *rootView = [rootController respondsToSelector:@selector(viewIfLoaded)]
+        ? ((id (*)(id, SEL))objc_msgSend)(rootController,
+                                         @selector(viewIfLoaded))
+        : nil;
+    UIWindow *window = rootView.window;
+    SEL presentSelector = sel_registerName("presentHomeScreenIconsAnimated:");
+    BOOL presented = manager && [manager respondsToSelector:presentSelector]
+        ? ((BOOL (*)(id, SEL, BOOL))objc_msgSend)(
+            manager, presentSelector, NO) : NO;
+    if (window) {
+        window.windowLevel = UIWindowLevelNormal;
+        window.hidden = NO;
+        window.alpha = 1.0;
+        [window makeKeyAndVisible];
+    }
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] show-home-window manager=%p/%s root=%p/%s "
+        "window=%p/%s presented=%d hidden=%d alpha=%.6f level=%.3f "
+        "key=%d\n", manager, manager ? class_getName([manager class]) : "-",
+        rootController,
+        rootController ? class_getName([rootController class]) : "-",
+        window, window ? class_getName([window class]) : "-",
+        presented ? 1 : 0, window ? (window.hidden ? 1 : 0) : -1,
+        window ? window.alpha : -1.0,
+        window ? window.windowLevel : -1.0,
+        window ? (window.isKeyWindow ? 1 : 0) : -1);
+    return window && presented;
+}
+
+static bool CNDRefreshProbeCompleteCoverSwipe(void)
+{
+    Class managerClass = objc_getClass("SBLockScreenManager");
+    id manager = CNDRefreshProbeNoArgument(managerClass, "sharedInstance");
+    id coverSheet = CNDRefreshProbeNoArgument(
+        manager, "coverSheetViewController");
+    UIView *coverView = [coverSheet respondsToSelector:@selector(viewIfLoaded)]
+        ? ((id (*)(id, SEL))objc_msgSend)(coverSheet,
+                                         @selector(viewIfLoaded))
+        : nil;
+    id slidingController = coverView.window.rootViewController;
+    SEL selector = sel_registerName(
+        "_performTransitionToDismissed:velocity:");
+    bool invoked = slidingController &&
+        [slidingController respondsToSelector:selector];
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] complete-cover-swipe manager=%p/%s cover=%p/%s "
+        "sliding=%p/%s selector=%s invoked=%d\n", manager,
+        manager ? class_getName([manager class]) : "-", coverSheet,
+        coverSheet ? class_getName([coverSheet class]) : "-",
+        slidingController,
+        slidingController ? class_getName([slidingController class]) : "-",
+        sel_getName(selector), invoked ? 1 : 0);
+    if (invoked) {
+        ((void (*)(id, SEL, BOOL, double))objc_msgSend)(
+            slidingController, selector, YES, -3000.0);
+    }
+    return invoked;
+}
+
+static bool CNDRefreshProbeForceHomePresentation(void)
+{
+    Class lockManagerClass = objc_getClass("SBLockScreenManager");
+    id lockManager = CNDRefreshProbeNoArgument(
+        lockManagerClass, "sharedInstance");
+    SEL setLockedSelector = sel_registerName("_setUILocked:");
+    if (lockManager && [lockManager respondsToSelector:setLockedSelector]) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(
+            lockManager, setLockedSelector, NO);
+    }
+
+    Class controllerClass = objc_getClass("SBIconController");
+    id controller = CNDRefreshProbeNoArgument(
+        controllerClass, "sharedInstance");
+    id manager = CNDRefreshProbeNoArgument(controller, "iconManager");
+    id rootController = CNDRefreshProbeNoArgument(
+        manager, "rootFolderController");
+    UIView *rootView = [rootController respondsToSelector:@selector(viewIfLoaded)]
+        ? ((id (*)(id, SEL))objc_msgSend)(rootController,
+                                         @selector(viewIfLoaded))
+        : nil;
+    UIView *contentView = rootView.superview;
+    UIWindow *homeWindow = rootView.window;
+
+    if (contentView) {
+        contentView.hidden = NO;
+        contentView.alpha = 1.0;
+        contentView.transform = CGAffineTransformIdentity;
+        contentView.layer.hidden = NO;
+        contentView.layer.opacity = 1.0f;
+        contentView.layer.transform = CATransform3DIdentity;
+    }
+
+    NSUInteger hiddenWindows = 0U;
+    NSArray<UIWindow *> *windows =
+        [UIApplication.sharedApplication valueForKey:@"windows"];
+    for (UIWindow *window in windows) {
+        const char *className = class_getName([window class]);
+        if (!className) continue;
+        if (!strcmp(className, "SBCoverSheetWindow") ||
+            !strcmp(className, "_SBWallpaperSecureWindow") ||
+            !strcmp(className, "SBMainSwitcherWindow")) {
+            window.hidden = YES;
+            hiddenWindows++;
+        }
+    }
+    if (homeWindow) {
+        homeWindow.windowLevel = UIWindowLevelNormal;
+        homeWindow.hidden = NO;
+        homeWindow.alpha = 1.0;
+        [homeWindow makeKeyAndVisible];
+    }
+
+    SEL visibleSelector = sel_registerName("setRootFolderContentVisible:");
+    bool requestedVisible = manager &&
+        [manager respondsToSelector:visibleSelector];
+    if (requestedVisible) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(
+            manager, visibleSelector, YES);
+    }
+
+    CNDRefreshProbeLog(
+        "[CND_REFRESH] force-home-presentation lock-manager=%p/%s "
+        "icon-manager=%p/%s root=%p/%s content=%p/%s "
+        "home-window=%p/%s hidden-windows=%lu requested-visible=%d "
+        "content-hidden=%d content-alpha=%.6f content-transform={%.6f,%.6f} "
+        "home-hidden=%d home-key=%d\n",
+        lockManager,
+        lockManager ? class_getName([lockManager class]) : "-", manager,
+        manager ? class_getName([manager class]) : "-", rootController,
+        rootController ? class_getName([rootController class]) : "-",
+        contentView, contentView ? class_getName([contentView class]) : "-",
+        homeWindow, homeWindow ? class_getName([homeWindow class]) : "-",
+        (unsigned long)hiddenWindows, requestedVisible ? 1 : 0,
+        contentView ? (contentView.hidden ? 1 : 0) : -1,
+        contentView ? contentView.alpha : -1.0,
+        contentView ? contentView.transform.a : -1.0,
+        contentView ? contentView.transform.d : -1.0,
+        homeWindow ? (homeWindow.hidden ? 1 : 0) : -1,
+        homeWindow ? (homeWindow.isKeyWindow ? 1 : 0) : -1);
+    return rootView && contentView && homeWindow && hiddenWindows > 0U;
 }
 
 static void CNDRefreshProbeLogGetter(id object, const char *selectorName)
@@ -248,8 +990,12 @@ static void CNDRefreshProbeInventory(void)
         "SBMainSwitcherController", "SBSwitcherController",
         "SBSwitcherViewController", "SBFluidSwitcherViewController",
         "SBFluidSwitcherSpaceTitleItemController",
-        "SBLockScreenManager", "CSCoverSheetViewController",
+        "SBLockScreenManager", "SBLockScreenUnlockRequest",
+        "CSCoverSheetViewController",
+        "SBCoverSheetPrimarySlidingViewController",
+        "SBCoverSheetSlidingViewController", "SBCoverSheetWindow",
         "SBMainWorkspace", "SBLockScreenViewController",
+        "SBUIController", "SBApplicationController", "SBApplication",
     };
     for (size_t index = 0;
          index < sizeof(classNames) / sizeof(classNames[0]); index++) {
@@ -2162,8 +2908,44 @@ static void CNDRefreshProbeRunAction(void)
         invoked = CNDRefreshProbeVoidNoArgument(manager, "relayout");
     } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "unlock")) {
         invoked = CNDRefreshProbeUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "request-unlock")) {
+        invoked = CNDRefreshProbeRequestUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "passcode-unlock")) {
+        invoked = CNDRefreshProbePasscodeUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "request-object-unlock")) {
+        invoked = CNDRefreshProbeRequestObjectUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "cover-sheet-dismiss-request")) {
+        invoked = CNDRefreshProbeCoverSheetDismissRequest();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "unlock-request-values")) {
+        invoked = CNDRefreshProbeUnlockRequestValues();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "observe-unlock")) {
+        invoked = CNDRefreshProbeObserveUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "observe-lock-transitions")) {
+        invoked = CNDRefreshProbeObserveLockTransitions();
     } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "force-unlock")) {
         invoked = CNDRefreshProbeForceUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "authenticated-force-unlock")) {
+        invoked = CNDRefreshProbeAuthenticatedForceUnlock();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "home-state")) {
+        invoked = CNDRefreshProbeHomeState();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "activate-settings")) {
+        invoked = CNDRefreshProbeActivateSettings();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "dismiss-cover-sheet")) {
+        invoked = CNDRefreshProbeDismissCoverSheet();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "show-home-window")) {
+        invoked = CNDRefreshProbeShowHomeWindow();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "complete-cover-swipe")) {
+        invoked = CNDRefreshProbeCompleteCoverSwipe();
+    } else if (!strcmp(CND_REFRESH_PROBE_ACTION,
+                       "force-home-presentation")) {
+        invoked = CNDRefreshProbeForceHomePresentation();
     } else if (!strcmp(CND_REFRESH_PROBE_ACTION, "library")) {
         static const char *const selectors[] = {
             "trailingLibraryViewController",

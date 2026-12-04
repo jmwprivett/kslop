@@ -24,6 +24,14 @@ void CNDHailMaryProbeRunWithMode(
     CNDHailMaryProofMode mode,
     CNDHailMaryProbeCompletion completion);
 
+/// Runs the same read-only proof without writing its final diagnostic report.
+/// This is intended for bounded background health observations that must not
+/// turn a one-minute memory read into recurring filesystem traffic. The proof
+/// and all fail-closed identity/translation checks are otherwise identical.
+void CNDHailMaryProbeRunTransientWithMode(
+    CNDHailMaryProofMode mode,
+    CNDHailMaryProbeCompletion completion);
+
 /// Read-only shared-physical translation of one runtime shared-cache virtual
 /// address through the two live processes proven by a completed, confirmed
 /// probe report. Revalidates the exact kernel identity, kernel layout

@@ -16,7 +16,6 @@
 #define CND_DISCORD_AUDIO_BUILD "23A341"
 #define CND_DISCORD_AUDIO_PROCESS "Discord"
 #define CND_DISCORD_AUDIO_BUNDLE "com.hammerandchisel.discord"
-#define CND_DISCORD_AUDIO_TIMEOUT_MS 15000
 #define CND_DISCORD_AUDIO_DEFAULT_MODE "AVAudioSessionModeDefault"
 #define CND_DISCORD_AUDIO_JOURNAL_SCHEMA \
     "com.zeroxjf.cyanide.discord-audio-mode-journal"
@@ -424,6 +423,8 @@ static NSMutableDictionary<NSString *, id> *CNDDiscordAudioBaseReport(
         @"targetBundleIdentifierExpected": @CND_DISCORD_AUDIO_BUNDLE,
         @"requestedMode": @CND_DISCORD_AUDIO_DEFAULT_MODE,
         @"krwPolicy": @"shared-tweak-lifecycle",
+        @"remoteCallTransport": @"standard-krw-pac",
+        @"remoteCallIdentityBootstrapUsed": @NO,
         @"kernelReadUsed": @YES,
         @"kernelWriteUsedByRemoteCall": @YES,
         @"kernelCallUsed": @NO,
@@ -448,8 +449,7 @@ static BOOL CNDDiscordAudioPrepareSession(
         return NO;
     }
 
-    int initResult = init_remote_call_identity_bootstrap_original_thread_only(
-        CND_DISCORD_AUDIO_PROCESS, CND_DISCORD_AUDIO_TIMEOUT_MS);
+    int initResult = init_remote_call(CND_DISCORD_AUDIO_PROCESS, false);
     report[@"remoteCallInitResult"] = @(initResult);
     report[@"remoteCallInitFailure"] = @(remote_call_last_init_failure());
     report[@"remoteCallInitFailureDescription"] =

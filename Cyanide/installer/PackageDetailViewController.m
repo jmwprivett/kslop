@@ -181,7 +181,13 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
     PackageQueueIntent intent = [[PackageQueue sharedQueue] intentForPackage:self.package];
     if (intent == PackageQueueIntentInstall) return @"Activation Pending";
     if (intent == PackageQueueIntentUninstall) return @"Deactivation Pending";
-    if (self.package.isAppliedForCurrentSystemEpoch) return @"Active";
+    PackageActiveState activeState = self.package.activeState;
+    if (activeState == PackageActiveStateActive) return @"Active";
+    if (activeState == PackageActiveStatePartial) return @"Partially Active";
+    if (activeState == PackageActiveStateUnknown && self.package.isInstalled)
+        return @"Enabled — not verified";
+    if (activeState == PackageActiveStateInactive && self.package.isInstalled)
+        return @"Disabled";
     if (self.package.isInstalled) return @"Installed";
     return @"Inactive";
 }
@@ -191,7 +197,12 @@ typedef NS_ENUM(NSInteger, PackageDetailSection) {
     PackageQueueIntent intent = [[PackageQueue sharedQueue] intentForPackage:self.package];
     if (intent == PackageQueueIntentInstall) return self.view.tintColor;
     if (intent == PackageQueueIntentUninstall) return UIColor.systemRedColor;
-    if (self.package.isAppliedForCurrentSystemEpoch) return UIColor.systemGreenColor;
+    PackageActiveState activeState = self.package.activeState;
+    if (activeState == PackageActiveStateActive) return UIColor.systemGreenColor;
+    if (activeState == PackageActiveStateUnknown ||
+        activeState == PackageActiveStatePartial) return UIColor.systemOrangeColor;
+    if (activeState == PackageActiveStateInactive)
+        return UIColor.secondaryLabelColor;
     if (self.package.isInstalled) return UIColor.systemGreenColor;
     return UIColor.secondaryLabelColor;
 }

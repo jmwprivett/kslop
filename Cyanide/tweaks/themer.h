@@ -69,6 +69,18 @@ themer_inspect_springboard_app_library_miniature_pipeline_in_session(void);
 NSDictionary<NSString *, id> *
 themer_refresh_springboard_app_library_miniatures_in_session(void);
 
+// Focused live-policy propagation for the App Library miniature transparency
+// dispatch route. Reads SBHIconManager's current prefersFlatImageLayers value
+// and re-runs the manager's stock configureLibraryViewController: path for the
+// exact trailing/overlay SBLibraryViewController objects. The stock controller
+// setter is the bounded path that forwards the policy to category stacks and
+// asks them to update their existing child image views. This does not walk the
+// view tree, purge an image cache, relayout, mutate an Objective-C method,
+// write shared-cache data, or change process lifecycle. The caller must
+// already own one exact PID-bound SpringBoard RemoteCall session.
+NSDictionary<NSString *, id> *
+themer_sync_springboard_app_library_flat_policy_in_session(void);
+
 // Read-only snapshot of SpringBoard's current icon identities for the supplied
 // journaled bundles. Reports canonical and live leaf SBApplicationIcon
 // pointers/generations plus materialized app-switcher display-item icon

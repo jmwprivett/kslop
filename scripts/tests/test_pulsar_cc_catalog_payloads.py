@@ -230,8 +230,16 @@ class PulsarCCCatalogPayloadTests(unittest.TestCase):
             "flashlight.on.fill", "flashlight.on.circle", "flashlight.on.circle.fill"})
         self.assertEqual(GENERATOR.FLASHLIGHT_OFF_SYMBOL_NAMES, {
             "flashlight.off.fill", "flashlight.off.circle", "flashlight.off.circle.fill"})
-        for name in GENERATOR.FLASHLIGHT_SYMBOL_NAMES:
-            self.assertEqual(proof["symbolArtworkScale"][name], 1.25)
+        for name in GENERATOR.FLASHLIGHT_OFF_SYMBOL_NAMES:
+            self.assertEqual(
+                proof["symbolArtworkScale"][name],
+                GENERATOR.FLASHLIGHT_OFF_ARTWORK_SCALE,
+            )
+        for name in GENERATOR.FLASHLIGHT_ON_SYMBOL_NAMES:
+            self.assertEqual(
+                proof["symbolArtworkScale"][name],
+                GENERATOR.FLASHLIGHT_ON_ARTWORK_SCALE,
+            )
         self.assertEqual(proof["symbolArtworkScale"]["camera.fill"], 1.30)
         self.assertEqual(proof["symbolArtworkScale"]["personalhotspot"], 2.00)
         self.assertEqual(proof["symbolArtworkScale"]["personalhotspot.slash"], 2.00)
@@ -299,8 +307,11 @@ class PulsarCCCatalogPayloadTests(unittest.TestCase):
         self.assertEqual({record["nativeBlock"] for record in validation["renditions"]},
                          {record.block for record in native_records})
         self.assertEqual(set(validation["templateLayouts"]), GENERATOR.FLASHLIGHT_SYMBOL_NAMES)
-        for layout in validation["templateLayouts"].values():
-            self.assertEqual(layout["effectiveScale"], GENERATOR.FLASHLIGHT_ARTWORK_SCALE)
+        for name, layout in validation["templateLayouts"].items():
+            self.assertEqual(
+                layout["effectiveScale"],
+                GENERATOR.symbol_artwork_scale(name),
+            )
             self.assertTrue(layout["completeAuthoredAlphaInsideSymbolMargins"])
 
     @unittest.skipUnless(HOST_ASSETS, "requires macOS CoreUI")

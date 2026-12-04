@@ -15,6 +15,18 @@ static BOOL gKeepAliveObserversInstalled = NO;
 static BOOL gKeepAliveInterrupted = NO;
 static uint64_t gKeepAliveRecoveryGeneration = 0;
 
+NSNotificationName const DSKeepAliveStateDidChangeNotification =
+    @"DSKeepAliveStateDidChangeNotification";
+
+static void ds_keepalive_notify_state_changed(void)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:DSKeepAliveStateDidChangeNotification
+                          object:nil];
+    });
+}
+
 static NSObject *ds_keepalive_lock(void)
 {
     static NSObject *lock = nil;
@@ -142,6 +154,7 @@ static BOOL ds_keepalive_arm_locked(void)
 
 static BOOL ds_keepalive_revive(NSString *reason, BOOL forceReactivation)
 {
+    BOOL recovered = NO;
     @synchronized (ds_keepalive_lock()) {
         if (!gKeepAliveRunning) return NO;
         if (!forceReactivation && gKeepAlivePlayer &&
@@ -149,17 +162,19 @@ static BOOL ds_keepalive_revive(NSString *reason, BOOL forceReactivation)
         if (ds_keepalive_arm_locked()) {
             gKeepAliveInterrupted = NO;
             log_user("[APP] Keep Alive revived (%s).\n", reason.UTF8String);
-            return YES;
+            recovered = YES;
         } else {
             log_user("[WARN] Keep Alive revive failed (%s); StatBar updates may pause until app foreground.\n",
                      reason.UTF8String);
-            return NO;
         }
     }
+    ds_keepalive_notify_state_changed();
+    return recovered;
 }
 
 static BOOL ds_keepalive_rebuild(NSString *reason)
 {
+    BOOL rebuilt = NO;
     @synchronized (ds_keepalive_lock()) {
         if (!gKeepAliveRunning) return NO;
         // mediaservicesd restarted — every audio object we hold is invalid.
@@ -168,12 +183,13 @@ static BOOL ds_keepalive_rebuild(NSString *reason)
         if (ds_keepalive_arm_locked()) {
             gKeepAliveInterrupted = NO;
             log_user("[APP] Keep Alive rebuilt after %s.\n", reason.UTF8String);
-            return YES;
+            rebuilt = YES;
         } else {
             log_user("[WARN] Keep Alive rebuild failed after %s.\n", reason.UTF8String);
-            return NO;
         }
     }
+    ds_keepalive_notify_state_changed();
+    return rebuilt;
 }
 
 static void ds_keepalive_recovery_attempt(uint64_t generation,
@@ -248,6 +264,7 @@ static void ds_keepalive_install_observers_once(void)
             }
             if (wasRunning) {
                 log_user("[APP] Keep Alive audio interruption began.\n");
+                ds_keepalive_notify_state_changed();
             }
         } else if (type == AVAudioSessionInterruptionTypeEnded) {
             // iOS posts this when the interrupting audio finishes (call hung up,
@@ -314,6 +331,7 @@ void ds_keepalive_apply_enabled(BOOL enabled)
                                                       error:nil];
                 log_user("[APP] Keep Alive disabled; app-side tweak feeds can pause when minimized.\n");
             }
+            ds_keepalive_notify_state_changed();
             return;
         }
 
@@ -327,11 +345,27 @@ void ds_keepalive_apply_enabled(BOOL enabled)
     if (scheduleRecovery) {
         ds_keepalive_schedule_recovery(@"enable", NO);
     }
+    ds_keepalive_notify_state_changed();
+}
+
+BOOL ds_keepalive_is_enabled(void)
+{
+    @synchronized (ds_keepalive_lock()) {
+        return gKeepAliveRunning;
+    }
 }
 
 BOOL ds_keepalive_is_running(void)
 {
     @synchronized (ds_keepalive_lock()) {
         return gKeepAliveRunning && gKeepAlivePlayer.isPlaying;
+    }
+}
+
+BOOL ds_keepalive_is_recovering(void)
+{
+    @synchronized (ds_keepalive_lock()) {
+        return gKeepAliveRunning &&
+            (gKeepAliveInterrupted || !gKeepAlivePlayer.isPlaying);
     }
 }

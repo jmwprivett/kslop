@@ -25,7 +25,7 @@ VM, both iOS 26.0 `23A341`, unless a doc says otherwise.
 | Topic | Source of truth | Supporting |
 | --- | --- | --- |
 | SnowBoard Remix / IconServices icon theming | [`vphone-ios26-iconservices-persistence-and-consumer-mappings.md`](vphone-ios26-iconservices-persistence-and-consumer-mappings.md), [`../snowboard-remix.md`](../snowboard-remix.md) | `vphone-ios26-icon-descriptor-matrix.md` (per-app descriptor profile), `vphone-ios26-icon-control-flow.md`, `vphone-ios26-applied-state-audit.md`, `vphone-ios26-springboard-cache-invalidation-matrix.md` (SpringBoard invalidation is currently **disabled** in production) |
-| Control Center (Pulsar) theming | [`cc-theming-file-backing.md`](cc-theming-file-backing.md) | [`cc-theming-research.md`](cc-theming-research.md) — route research, what was removed from production, rejected canaries |
+| Control Center (Pulsar) theming | [`cc-theming-file-backing.md`](cc-theming-file-backing.md) | [`cc-theming-research.md`](cc-theming-research.md) — route research, what was removed from production, rejected canaries; [`cc-volume-speaker-dispatch-23A341-iphone17,2.json`](cc-volume-speaker-dispatch-23A341-iphone17,2.json) — exact static speaker-policy probe derivation |
 | Installer queue / pre-post-respring coordinator | [`queued-system-change-coordinator.md`](queued-system-change-coordinator.md) | [`../implicit-state-machines.md`](../implicit-state-machines.md) |
 | Calendar (and Clock) icons | [`vphone-ios26-calendar-provider-repair.md`](vphone-ios26-calendar-provider-repair.md) | Rejected routes: `vphone-ios26-clock-calendar-without-process-injection.md`, `vphone-ios26-clock-base-persistence-result.md` (+ `.log`), `vphone-ios26-clock-background-dedicated-route-result.md`, `vphone-ios26-calendar-order-experiment.md` |
 | Pulsar artwork assets | [`../pulsar-artwork.md`](../pulsar-artwork.md) | |
@@ -34,7 +34,7 @@ VM, both iOS 26.0 `23A341`, unless a doc says otherwise.
 
 | Topic | Source of truth | Supporting / history |
 | --- | --- | --- |
-| Kernel CVE triage (26.7.2 / 27.2 advisories vs 23A341) | [`kernel-cve-triage-2026-11.md`](kernel-cve-triage-2026-11.md) — ranked KRW candidates; §13 = 27.3b2 / 27.2.1 / 26.7.3 check and diff order; §14 = 26.x same-major campaign, kc_match method, ipc_kobject lead, verdict | |
+| Kernel CVE triage (26.7.2 / 27.2 advisories vs 23A341) | [`kernel-cve-triage-2026-11.md`](kernel-cve-triage-2026-11.md) — ranked KRW candidates; §13 = 27.3b2 / 27.2.1 / 26.7.3 check and diff order; §14 = 26.x same-major campaign, kc_match method, ipc_kobject lead, verdict; §15 = IOSurface memory-pool ownership bypass and its capability ceiling | |
 | CVE-2026-86969 (IOAudioCodecs) | [`cve-2026-86969.md`](cve-2026-86969.md) | |
 | CVE-2026-112705 (AppleAVE2) | [`ave2-cve-2026-112705.md`](ave2-cve-2026-112705.md) — closed/negative for KRW on 26.0 | |
 | Physical-phone KRW: what works vs VM-only vs refused | [`physical-krw-findings.md`](physical-krw-findings.md) | `entitlement-audit-panic-20261018-iphone17,2.md`, `entitlement-audit-typed-read-design-20261018.md`, `kcall1-phone-derivation-20261016/` (probe derivation only — no kcall capability) |

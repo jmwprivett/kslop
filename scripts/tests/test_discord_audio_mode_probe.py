@@ -26,6 +26,13 @@ class DiscordAudioModeProbeTests(unittest.TestCase):
         )
         self.assertIn('@"kernelCallUsed": @NO', source)
         self.assertIn('@"dylibInjected": @NO', source)
+        self.assertIn('@"remoteCallTransport": @"standard-krw-pac"', source)
+        self.assertIn(
+            "init_remote_call(CND_DISCORD_AUDIO_PROCESS, false)", source
+        )
+        self.assertNotIn(
+            "init_remote_call_discord_identity_bootstrap", source
+        )
 
     def test_target_identity_and_audio_effect_are_read_back(self) -> None:
         source = PROBE.read_text()
@@ -80,6 +87,11 @@ class DiscordAudioModeProbeTests(unittest.TestCase):
         self.assertIn('@"Restore Discord Audio Route"', source)
         self.assertIn("CNDDiscordAudioModeProbeApply(finished)", source)
         self.assertIn("CNDDiscordAudioModeProbeRestore(finished)", source)
+        discord_action = source[source.index(
+            "static void settings_run_discord_audio_mode_action"
+        ):]
+        discord_action = discord_action[:discord_action.index("\n}\n") + 3]
+        self.assertIn("settings_ensure_krw_for_probe()", discord_action)
 
     def test_live_harness_requires_a2dp_for_apply_success(self) -> None:
         validate = runpy.run_path(str(LIVE_PROBE))["validate_intended_result"]

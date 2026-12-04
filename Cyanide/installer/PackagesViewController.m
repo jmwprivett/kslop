@@ -17,6 +17,8 @@ static NSString * const kNewSnowBoardIdentifier = @"com.darksword.snowboardlite"
 static NSString * const kNewFontIdentifier = @"com.darksword.font-changer";
 static NSString * const kNewLockscreenGlyphsIdentifier = @"com.darksword.lockscreen-glyphs";
 static NSString * const kNewCCThemingIdentifier = @"com.darksword.cc-theming";
+static NSString * const kNewDynamic120Identifier = @"com.darksword.dynamic120";
+static NSString * const kNewCylinderRemadeIdentifier = @"com.darksword.cylinder-remade";
 
 @interface PackagesViewController () <UISearchResultsUpdating>
 @property (nonatomic, copy)   NSArray<Package *> *allPackagesSorted;
@@ -232,7 +234,8 @@ static NSString * const kNewCCThemingIdentifier = @"com.darksword.cc-theming";
     NSMutableArray<Package *> *remaining = [NSMutableArray array];
     NSSet<NSString *> *newIdentifiers = [NSSet setWithObjects:
         kNewSnowBoardIdentifier, kNewFontIdentifier,
-        kNewLockscreenGlyphsIdentifier, kNewCCThemingIdentifier, nil];
+        kNewLockscreenGlyphsIdentifier, kNewCCThemingIdentifier,
+        kNewCylinderRemadeIdentifier, kNewDynamic120Identifier, nil];
     for (Package *package in filtered) {
         if ([newIdentifiers containsObject:package.identifier]) {
             [newPackages addObject:package];
@@ -602,14 +605,6 @@ static NSString * const kNewCCThemingIdentifier = @"com.darksword.cc-theming";
                        background:[UIColor.secondaryLabelColor colorWithAlphaComponent:0.14]
                         textColor:UIColor.secondaryLabelColor];
     }
-    if ([pkg.identifier isEqualToString:@"com.darksword.sbcustomizer"] &&
-        intent == PackageQueueIntentNone &&
-        pkg.isAppliedForCurrentSystemEpoch) {
-        return [self pillWithText:@"ACTIVE"
-                       background:[UIColor.systemGreenColor
-                           colorWithAlphaComponent:0.18]
-                        textColor:UIColor.systemGreenColor];
-    }
     if (intent != PackageQueueIntentNone) {
         NSString *text = (intent == PackageQueueIntentInstall) ? @"WILL ACTIVATE" : @"WILL DEACTIVATE";
         UIColor *color = self.view.tintColor;
@@ -617,10 +612,29 @@ static NSString * const kNewCCThemingIdentifier = @"com.darksword.cc-theming";
                        background:[color colorWithAlphaComponent:0.18]
                         textColor:color];
     }
+    PackageActiveState activeState = pkg.activeState;
+    if (activeState == PackageActiveStateActive) {
+        return [self pillWithText:@"ACTIVE"
+                       background:[UIColor.systemGreenColor
+                           colorWithAlphaComponent:0.18]
+                        textColor:UIColor.systemGreenColor];
+    }
+    if (activeState == PackageActiveStatePartial) {
+        return [self pillWithText:@"PARTIAL"
+                       background:[UIColor.systemOrangeColor
+                           colorWithAlphaComponent:0.18]
+                        textColor:UIColor.systemOrangeColor];
+    }
     if (pkg.isInstalled) {
-        return [self pillWithText:@"INSTALLED"
-                       background:[UIColor colorWithRed:0.16 green:0.55 blue:0.32 alpha:0.18]
-                        textColor:[UIColor systemGreenColor]];
+        BOOL unverified = activeState == PackageActiveStateUnknown;
+        BOOL disabled = activeState == PackageActiveStateInactive;
+        UIColor *color = unverified ? UIColor.systemOrangeColor
+            : UIColor.secondaryLabelColor;
+        NSString *text = unverified ? @"UNVERIFIED"
+            : disabled ? @"DISABLED" : @"INSTALLED";
+        return [self pillWithText:text
+                       background:[color colorWithAlphaComponent:0.18]
+                        textColor:color];
     }
     if (pkg.isInstallDisabled) {
         return [self pillWithText:@"DISABLED"

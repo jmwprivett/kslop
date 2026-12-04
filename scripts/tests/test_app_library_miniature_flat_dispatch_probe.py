@@ -91,7 +91,10 @@ class AppLibraryMiniatureFlatDispatchProbeTests(unittest.TestCase):
             "CNDAppLibraryMiniaturePresentationDispatchPermissionRun",
             self.header,
         )
-        self.assertIn("NO, YES, completion", self.source)
+        self.assertIn(
+            "CNDSpecialPresentationPermissionScopeAppLibraryMiniatures,",
+            self.source,
+        )
         self.assertEqual(
             self.source.count(
                 '@"name": @"app-library-miniature-flat-image-policy"'
@@ -151,7 +154,7 @@ class AppLibraryMiniatureFlatDispatchProbeTests(unittest.TestCase):
             "--app-library-miniature-presentation-verify-original",
         ):
             self.assertIn(argument, self.app_delegate)
-        self.assertIn("case RootSectionProbes:         return 12;", self.settings)
+        self.assertIn("case RootSectionProbes:         return 17;", self.settings)
 
     def test_claim_stays_dispatch_only_until_physical_appearance_test(self):
         self.assertFalse(self.manifest["runtimeVerified"])

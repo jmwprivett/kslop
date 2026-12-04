@@ -23,7 +23,7 @@ class AutomaticRepairAirDropScopeTests(unittest.TestCase):
         cls.header = (ROOT / "Cyanide/installer/CNDSnowBoardRemix.h").read_text()
         cls.settings = (ROOT / "Cyanide/SettingsViewController.m").read_text()
 
-    def test_watch_and_both_automatic_repairs_require_app_recovery_data(self) -> None:
+    def test_update_repair_scheduler_requires_app_recovery_data(self) -> None:
         active = definition(self.settings,
                             "static BOOL settings_snowboard_automatic_repair_is_active(")
         self.assertIn("[CNDSnowBoardRemix hasAutomaticRepairData]", active)
@@ -40,11 +40,19 @@ class AutomaticRepairAirDropScopeTests(unittest.TestCase):
         automatic = definition(self.settings,
                                "static BOOL settings_run_snowboard_automatic_repair(")
         gated = automatic[automatic.index("@try {"):]
-        for operation in ("setTransparencyFixEnabled:YES",
-                          "settings_update_repair_snowboard_remix()"):
-            self.assertLess(gated.index(
-                "if (!settings_snowboard_automatic_repair_is_active()) return NO;"),
-                gated.index(operation))
+        operation = "settings_update_repair_snowboard_remix()"
+        self.assertLess(gated.index(
+            "if (!settings_snowboard_automatic_repair_is_active()) return NO;"),
+            gated.index(operation))
+        self.assertNotIn("setTransparencyFixEnabled", automatic)
+
+        fixer = definition(
+            self.settings,
+            "static BOOL settings_snowboard_fixer_upper_is_active(",
+        )
+        self.assertIn("kSettingsFixerUpper", fixer)
+        self.assertIn("kSettingsSnowBoardRemixInstallConsumerMappings", fixer)
+        self.assertNotIn("hasAutomaticRepairData", fixer)
 
     def test_manual_recovery_and_isolated_actions_remain_available(self) -> None:
         recovery = definition(self.remix, "+ (BOOL)hasRecoveryData")
@@ -144,7 +152,7 @@ static NSArray<NSString *> *CNDRemixSupportedPseudoBundleIdentifiers(void) {
 // RECOVERY_PREDICATES
 @end
 
-static NSArray *Select(NSArray *installed, NSSet *bundleFilter, BOOL repairLivePersistentRecords) {
+static NSArray *Select(NSArray *installed, NSSet *bundleFilter, BOOL updateRepairMode) {
     NSMutableSet *foldedBundleFilter = bundleFilter ? [NSMutableSet set] : nil;
     for (NSString *identifier in bundleFilter) [foldedBundleFilter addObject:identifier.lowercaseString];
     NSDictionary *themeLookup = @{@"com.apple.sharing.airdrop": @"asset", @"com.apple.mobilesms": @"asset"};
