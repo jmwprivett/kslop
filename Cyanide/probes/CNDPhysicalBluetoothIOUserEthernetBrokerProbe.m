@@ -865,6 +865,8 @@ void CNDPhysicalBluetoothIOUserEthernetBrokerProbeRun(
 #define CND_BT_SELECTOR_CREATE_POLLS 40U
 #define CND_BT_SELECTOR_CLEANUP_POLLS 60U
 #define CND_BT_SELECTOR_POLL_US 50000U
+#define CND_BT_SELECTOR_BSD_READY_POLLS 40U
+#define CND_BT_SELECTOR_BSD_READY_POLL_US 50000U
 #define CND_BT_SELECTOR_FLAGS_REQUEST_OFFSET 0x240U
 #define CND_BT_SELECTOR_UNICAST_REQUEST_OFFSET 0x280U
 #define CND_BT_SELECTOR_MULTICAST_REQUEST_OFFSET 0x2c0U
@@ -1476,6 +1478,124 @@ static BOOL CNDPhysicalBluetoothSelectorRemoteIoctl(
     return errnoCleared && callHealthy && errnoCaptured;
 }
 
+static BOOL CNDPhysicalBluetoothSelectorWaitForBSDInterface(
+    int socketFD, uint64_t flagsRequestAddress, uint64_t errnoAddress,
+    const struct ifreq *pristineRequest,
+    NSMutableDictionary<NSString *, id> *report,
+    struct ifreq *observedRequestOut)
+{
+    if (observedRequestOut) memset(observedRequestOut, 0,
+        sizeof(*observedRequestOut));
+    if (socketFD < 0 || flagsRequestAddress == 0 || errnoAddress == 0 ||
+        pristineRequest == NULL || report == nil) {
+        return NO;
+    }
+
+    NSMutableArray<NSDictionary<NSString *, id> *> *observations =
+        [NSMutableArray array];
+    unsigned int requestWrites = 0;
+    unsigned int attempts = 0;
+    unsigned int retries = 0;
+    unsigned int nonENXIORetries = 0;
+    int finalResult = -1;
+    int finalErrno = 0;
+    BOOL reached = NO;
+    BOOL responseRead = NO;
+    BOOL transportHealthy = remote_call_current_success();
+
+    for (unsigned int attempt = 0;
+         attempt < CND_BT_SELECTOR_BSD_READY_POLLS && transportHealthy;
+         attempt++) {
+        attempts++;
+        BOOL requestWritten = remote_write(
+            flagsRequestAddress, pristineRequest, sizeof(*pristineRequest));
+        if (requestWritten) requestWrites++;
+
+        NSMutableDictionary<NSString *, id> *observation =
+            [NSMutableDictionary dictionary];
+        observation[@"attempt"] = @(attempt + 1);
+        observation[@"pristineRequestWritten"] = @(requestWritten);
+        BOOL callCompleted = NO;
+        if (requestWritten) {
+            report[@"ioctlAttempted"] = @YES;
+            callCompleted = CNDPhysicalBluetoothSelectorRemoteIoctl(
+                socketFD, SIOCGIFFLAGS, flagsRequestAddress, errnoAddress,
+                @"ioctl", observation, &finalResult, &finalErrno);
+        }
+        observation[@"callCompleted"] = @(callCompleted);
+        transportHealthy = remote_call_current_success();
+        observation[@"transportHealthy"] = @(transportHealthy);
+
+        if (callCompleted && finalResult == 0) {
+            struct ifreq observedRequest = {0};
+            responseRead = remote_read(
+                flagsRequestAddress, &observedRequest,
+                sizeof(observedRequest));
+            transportHealthy = remote_call_current_success();
+            observation[@"transportHealthy"] = @(transportHealthy);
+            observation[@"responseRead"] = @(responseRead);
+            observation[@"returnedFlags"] = @(
+                responseRead ? (uint16_t)observedRequest.ifr_flags : 0);
+            observation[@"retryableENXIO"] = @NO;
+            observation[@"retryScheduled"] = @NO;
+            reached = responseRead;
+            if (reached && observedRequestOut) {
+                *observedRequestOut = observedRequest;
+            }
+            [observations addObject:[observation copy]];
+            break;
+        }
+
+        BOOL retryableENXIO = callCompleted && finalResult == -1 &&
+            finalErrno == ENXIO;
+        BOOL retryScheduled = retryableENXIO &&
+            attempt + 1 < CND_BT_SELECTOR_BSD_READY_POLLS &&
+            transportHealthy;
+        observation[@"retryableENXIO"] = @(retryableENXIO);
+        observation[@"retryScheduled"] = @(retryScheduled);
+        [observations addObject:[observation copy]];
+        if (!retryScheduled) break;
+
+        retries++;
+        usleep(CND_BT_SELECTOR_BSD_READY_POLL_US);
+    }
+
+    NSDictionary<NSString *, id> *last = observations.lastObject ?: @{};
+    for (NSString *suffix in @[
+             @"Command", @"RequestAddress", @"ErrnoCleared",
+             @"CallHealthy", @"Result", @"Errno", @"ErrnoCaptured"]) {
+        NSString *sourceKey = [@"ioctl" stringByAppendingString:suffix];
+        NSString *destinationKey =
+            [@"callbackConsumptionFlagsBefore" stringByAppendingString:suffix];
+        if (last[sourceKey] != nil) report[destinationKey] = last[sourceKey];
+    }
+    report[@"callbackConsumptionBSDReadinessMaxAttempts"] = @(
+        CND_BT_SELECTOR_BSD_READY_POLLS);
+    report[@"callbackConsumptionBSDReadinessPollUS"] = @(
+        CND_BT_SELECTOR_BSD_READY_POLL_US);
+    report[@"callbackConsumptionBSDReadinessAttempts"] = @(attempts);
+    report[@"callbackConsumptionBSDReadinessRetries"] = @(retries);
+    report[@"callbackConsumptionBSDReadinessNonENXIORetryCount"] = @(
+        nonENXIORetries);
+    report[@"callbackConsumptionBSDReadinessOnlyENXIORetried"] = @(
+        nonENXIORetries == 0);
+    report[@"callbackConsumptionBSDReadinessRequestWrites"] = @(
+        requestWrites);
+    report[@"callbackConsumptionBSDReadinessRequestRewrittenEveryAttempt"] = @(
+        attempts > 0 && requestWrites == attempts);
+    report[@"callbackConsumptionBSDReadinessBounded"] = @(
+        attempts > 0 && attempts <= CND_BT_SELECTOR_BSD_READY_POLLS);
+    report[@"callbackConsumptionBSDReadinessObservations"] = observations;
+    report[@"callbackConsumptionBSDReadinessTransportHealthy"] = @(
+        transportHealthy);
+    report[@"callbackConsumptionBSDReadinessReached"] = @(reached);
+    report[@"callbackConsumptionBSDReadinessTimedOut"] = @(
+        !reached && attempts == CND_BT_SELECTOR_BSD_READY_POLLS &&
+        finalResult == -1 && finalErrno == ENXIO);
+    report[@"callbackConsumptionFlagsBeforeRead"] = @(responseRead);
+    return reached;
+}
+
 static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(
     uint64_t remoteScratch, uint64_t expectedRegistryID,
     NSString *expectedBSDName, uint32_t nonce, pid_t callerPID,
@@ -1632,21 +1752,26 @@ static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(
     report[@"callbackConsumptionRemoteSocketErrno"] = @(socketErrno);
     report[@"callbackConsumptionRemoteSocketOpened"] = @(socketOpened);
 
-    int flagsBeforeResult = -1;
-    int flagsBeforeErrno = 0;
-    if (socketOpened) report[@"ioctlAttempted"] = @YES;
-    BOOL flagsBeforeCall = socketOpened &&
-        CNDPhysicalBluetoothSelectorRemoteIoctl(
-            socketFD, SIOCGIFFLAGS, flagsRequestAddress, errnoAddress,
-            @"callbackConsumptionFlagsBefore", report,
-            &flagsBeforeResult, &flagsBeforeErrno);
     struct ifreq flagsBeforeRequest = {0};
-    BOOL flagsBeforeRead = flagsBeforeCall && flagsBeforeResult == 0 &&
-        remote_read(flagsRequestAddress, &flagsBeforeRequest,
-            sizeof(flagsBeforeRequest));
-    BOOL multicastFlagBefore = flagsBeforeRead &&
+    BOOL flagsBeforeRead = socketOpened &&
+        CNDPhysicalBluetoothSelectorWaitForBSDInterface(
+            socketFD, flagsRequestAddress, errnoAddress, &flagsRequest,
+            report, &flagsBeforeRequest);
+    BOOL bsdReadinessExact = flagsBeforeRead &&
+        [report[@"callbackConsumptionBSDReadinessReached"] boolValue] &&
+        [report[@"callbackConsumptionBSDReadinessBounded"] boolValue] &&
+        [report[
+            @"callbackConsumptionBSDReadinessOnlyENXIORetried"] boolValue] &&
+        [report[
+            @"callbackConsumptionBSDReadinessRequestRewrittenEveryAttempt"]
+            boolValue] &&
+        [report[
+            @"callbackConsumptionBSDReadinessTransportHealthy"] boolValue];
+    BOOL multicastFlagBefore = bsdReadinessExact &&
         (flagsBeforeRequest.ifr_flags & IFF_MULTICAST) != 0;
     report[@"callbackConsumptionFlagsBeforeRead"] = @(flagsBeforeRead);
+    report[@"callbackConsumptionBSDReadinessExact"] = @(
+        bsdReadinessExact);
     report[@"callbackConsumptionInterfaceFlagsBefore"] = @(
         flagsBeforeRead ? (uint16_t)flagsBeforeRequest.ifr_flags : 0);
     report[@"callbackConsumptionMulticastFlagBefore"] = @(
@@ -1733,7 +1858,8 @@ static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(
     report[@"callbackConsumptionMulticastBranchExact"] = @(
         multicastBranchExact);
 
-    BOOL flagsReset = socketOpened && remote_call_current_success() &&
+    BOOL flagsReset = unicastAddAttempted && socketOpened &&
+        remote_call_current_success() &&
         remote_write(flagsRequestAddress, &flagsRequest,
             sizeof(flagsRequest));
     int flagsAfterResult = -1;
@@ -1813,7 +1939,8 @@ static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(
         membershipCleanupComplete && (!socketOpened || socketClosed) &&
         postObservationCleanupComplete;
     BOOL consumptionProved = beforeObservationExact &&
-        oneBitDifferential && socketOpened && multicastFlagBefore &&
+        oneBitDifferential && socketOpened && bsdReadinessExact &&
+        multicastFlagBefore &&
         unicastBranchExact && multicastBranchExact &&
         multicastFlagAfter && flagsStable && socketClosed && postObserved &&
         ifnetStable && fieldStable && rawStable && targetStable &&
@@ -1827,7 +1954,7 @@ static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(
     report[@"callbackConsumptionProved"] = @(consumptionProved);
     report[@"callbackConsumptionPreparationPassed"] = @(
         requestsWritten && beforeObservationExact && errnoAddressResolved &&
-        socketOpened && multicastFlagBefore);
+        socketOpened && bsdReadinessExact && multicastFlagBefore);
     return consumptionProved;
 }
 
@@ -1899,10 +2026,10 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
     NSData *macData = [NSData dataWithBytes:mac length:sizeof(mac)];
     NSMutableDictionary<NSString *, id> *report = [@{
         @"schema": @CND_BT_SELECTOR_SCHEMA,
-        @"schemaVersion": @6,
+        @"schemaVersion": @7,
         @"evidenceClass": @"implemented",
         @"claimScope":
-            @"bounded bluetoothd target-resident IOUserEthernet selector-0 interface creation, read-only stock if_check_multi observation, paired stock-callback consumption, and connection-close teardown only",
+            @"bounded bluetoothd target-resident IOUserEthernet selector-0 interface creation, read-only stock if_check_multi observation, ENXIO-only BSD attachment readiness, paired stock-callback consumption, and connection-close teardown only",
         @"productType": CNDPhysicalBluetoothBrokerSysctlString("hw.machine"),
         @"productBuildVersion": CNDPhysicalBluetoothBrokerSysctlString(
             "kern.osversion"),
@@ -2555,7 +2682,7 @@ void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
             &gCNDPhysicalBluetoothSelectorProbeRunning, 0, 1)) {
         NSDictionary *report = @{
             @"schema": @CND_BT_SELECTOR_SCHEMA,
-            @"schemaVersion": @6,
+            @"schemaVersion": @7,
             @"evidenceClass": @"not-run",
             @"result": @"refused-already-running",
         };

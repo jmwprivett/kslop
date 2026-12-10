@@ -22,7 +22,9 @@ BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
 /// While the exact interface is alive, checked KRW reads resolve its backing
 /// ifnet and require the PAC-encoded +0x2a8 if_check_multi field to strip to
 /// the pinned stock 23A341 ether_check_multi BTI entry. Inside the already
-/// bound bluetoothd thread, a paired AF_UNSPEC SIOCADDMULTI stimulus then
+/// bound bluetoothd thread, a bounded ENXIO-only SIOCGIFFLAGS readiness poll
+/// first proves the exact BSD interface is attached. A paired AF_UNSPEC
+/// SIOCADDMULTI stimulus then
 /// requires a one-bit unicast/multicast differential: EADDRNOTAVAIL versus
 /// success, followed by exact removal and ENOENT. The ifnet and callback must
 /// remain unchanged afterward. Services and the target socket are released

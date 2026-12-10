@@ -22199,7 +22199,8 @@ static void settings_run_physical_bluetooth_selector_probe_action(
             "controller cookie, one new c26-prefixed interface registry ID, and "
             "a checked read-only observation that ifnet+0x2a8 carries the pinned "
             "stock ether_check_multi callback. It then runs a paired target-side "
-            "SIOCADDMULTI one-bit input differential, requires EADDRNOTAVAIL versus "
+            "ENXIO-only BSD attachment readiness poll followed by a SIOCADDMULTI "
+            "one-bit input differential, requires EADDRNOTAVAIL versus "
             "success, removes the accepted membership, proves ENOENT, and rechecks "
             "the unchanged callback before IOServiceClose. No kernel/callback-field "
             "write, connection export, GOT mutation, kcall, provider, task-control, "
@@ -22237,7 +22238,7 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                 log_user("[BLUETOOTH_SELECTOR] result=%s failure-stage=%s "
                     "target-pid=%lld selector=%lld cookie=%s interface=%s/%s "
                     "check-multi=%s stock=%s consumed=%s unicast=%lld/%lld "
-                    "multicast=%lld/%lld "
+                    "multicast=%lld/%lld bsd-ready-attempts=%lld "
                     "stack-calls=%lld stack-words=%lld stack-failures=%lld "
                     "removed=%s cleanup=%s kcall=no report=%s\n",
                     result.UTF8String ?: "unknown-result",
@@ -22257,6 +22258,7 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     [report[@"callbackConsumptionUnicastAddErrno"] longLongValue],
                     [report[@"callbackConsumptionMulticastAddResult"] longLongValue],
                     [report[@"callbackConsumptionMulticastAddErrno"] longLongValue],
+                    [report[@"callbackConsumptionBSDReadinessAttempts"] longLongValue],
                     [report[@"stackArgumentCalls"] longLongValue],
                     [report[@"stackArgumentWordsStaged"] longLongValue],
                     [report[@"stackArgumentFailures"] longLongValue],

@@ -1,8 +1,10 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
 Status: **the schema-5 selector lifecycle and checked read-only stock
-`if_check_multi` observation are physical-proved; schema 6 adds paired
-stock-callback consumption and is implemented but not yet physically run**.
+`if_check_multi` observation are physical-proved; the first schema-6
+consumption run was physical-negative at BSD attachment readiness, and schema
+7 implements a bounded `ENXIO`-only readiness correction but has not yet been
+physically run**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -122,8 +124,12 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
    proto-hash fields only as layout witnesses, writes nothing, and releases
    the local service before the trigger;
 11. creates one datagram socket inside the already-bound `bluetoothd` thread,
-   resolves that thread's TLS `errno`, and verifies `IFF_MULTICAST` on the
-   exact BSD name. It submits two otherwise identical `AF_UNSPEC`
+   resolves that thread's TLS `errno`, then polls `SIOCGIFFLAGS` at 50 ms for
+   at most 40 attempts while and only while the exact BSD name returns
+   `ENXIO`. It rewrites the pristine request before each attempt, stops on any
+   other error or unhealthy RemoteCall transport, records every result, and
+   requires `IFF_MULTICAST` once the BSD interface is attached. It then
+   submits two otherwise identical `AF_UNSPEC`
    `SIOCADDMULTI` requests: the unique unicast-form address must fail with
    `EADDRNOTAVAIL`, while changing only the Ethernet multicast bit must make
    the request succeed. It removes the accepted membership, requires a second
@@ -167,13 +173,13 @@ A complete pass may establish only:
 > added membership, and removed the interface after its owning connection
 > closed.
 
-A complete schema-6 pass may establish only input-dependent consumption of the
+A complete schema-7 pass may establish only input-dependent consumption of the
 already observed stock callback. It does not establish a signer oracle,
 callback mutation, chosen-PC or chosen-register execution, `kcall1`, general
 kcall, RX admission, code-signing bypass, PAC bypass, SPTM control,
 persistence, or an automated theming repair mechanism. The schema-4 lifecycle
 and schema-5 stock-callback observation remain physical-proved independently;
-schema 6 remains implemented until a complete fresh device report passes.
+schema 7 remains implemented until a complete fresh device report passes.
 
 ## Retained physical runs
 
@@ -257,11 +263,30 @@ The result is
 `physical-bluetooth-iouserethernet-selector-zero-stock-callback-lifecycle-proved`;
 it proves the bounded field observation and lifecycle, not invocation.
 
-## Schema-6 implementation and next boundary
+The schema-6 physical-negative report and log are retained at
+`/tmp/cyanide-schema6-error.vUUA3z/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
+and `/tmp/cyanide-schema6-error.vUUA3z/chain-20261209-210429.log` (SHA-256
+`11276694105175d2006ef4b10701196aedf03397e0384af55e4391a5f3b26c3f`
+and `e748626add6e4a4fdc72091aa457ec0e460469866341ab6b49822a5ee6b11539`).
+On exact `iPhone17,2` / `23A341` and `bluetoothd` PID 75056, selector 0
+returned cookie `0x0000000100070424`, and the exact `c265` interface and stock
+callback observation passed. The target-side datagram socket opened as fd 3,
+but the first `SIOCGIFFLAGS` for `c265` returned `-1` / `ENXIO`. No
+`SIOCADDMULTI` ran: both `callbackTriggerAttempted` and
+`callbackInvocationAttempted` remained false. The socket closed, the local
+service and exact interface were removed, RemoteCall was destroyed, every
+cleanup gate passed, and the crash inventory was unchanged. XNU's
+`ifioctl_ifreq` returns `ENXIO` when `ifunit` cannot yet find the name and
+documents its lookup under `dlil_ifnet_lock` as the fully-attached boundary.
+This therefore localizes the run to a BSD attachment-readiness race; it is not
+a callback rejection or invocation result.
 
-Schema 6 tests stock callback consumption while leaving every callback and
+## Schema-7 readiness correction and next boundary
+
+Schema 7 tests stock callback consumption while leaving every callback and
 global field unchanged. It keeps the exact schema-5 identity and checked field
-gates, then executes a paired privileged `AF_UNSPEC` `SIOCADDMULTI`
+gates, adds the bounded `SIOCGIFFLAGS` readiness poll described above, then
+executes a paired privileged `AF_UNSPEC` `SIOCADDMULTI`
 stimulus inside the already-bound `bluetoothd` context. A unique unicast-form
 address must produce stock `ether_check_multi`'s `EADDRNOTAVAIL` result; the
 same address with only the Ethernet multicast bit set must be accepted and
@@ -270,10 +295,10 @@ and the added multicast membership must be independently cleaned up. The
 paired one-bit input differential is the discriminator; a lone ioctl result is
 insufficient. A pass may establish only input-dependent consumption of the
 observed stock callback and must not be promoted to chosen-PC or register
-control. The source and host contracts are implemented; no physical schema-6
+control. The source and host contracts are implemented; no physical schema-7
 result exists yet.
 
-Only after schema 6 physically passes should a separately scoped signer-oracle
+Only after schema 7 physically passes should a separately scoped signer-oracle
 experiment be considered. Any mutation-based callback canary needs its own exact
 before-state, authenticated-pointer provenance, controlled PC/register claim,
 deterministic trigger, return behavior, and verified restoration. It must not
