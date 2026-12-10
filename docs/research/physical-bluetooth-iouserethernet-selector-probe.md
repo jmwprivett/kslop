@@ -1,8 +1,7 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
-Status: **the schema-4 selector lifecycle is physical-proved; schema 5 adds the
-next read-only stock `if_check_multi` observation and is implemented but not
-yet physically run**.
+Status: **the schema-5 selector lifecycle and checked read-only stock
+`if_check_multi` observation are physical-proved**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -153,8 +152,8 @@ It does not establish that the callback was invoked, a signer oracle, callback
 reachability, chosen-PC or chosen-register execution, `kcall1`, general kcall,
 RX admission, code-signing bypass, PAC bypass, SPTM control, persistence, or an
 automated theming repair mechanism. The schema-4 lifecycle claim remains
-physical-proved independently; the added schema-5 stock-callback claim remains
-implemented until a complete device report passes.
+physical-proved independently; the added schema-5 stock-callback observation
+is physical-proved by the retained complete device report below.
 
 ## Retained physical runs
 
@@ -220,14 +219,39 @@ passed, and the crash inventory contained no report newer than the earlier
 physical-proved bounded create/close lifecycle, not callback reachability or
 code execution.
 
-## If schema 5 passes
+The complete schema-5 report and log are retained at
+`/tmp/cyanide-schema5.lf6UYA/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
+and `/tmp/cyanide-schema5.lf6UYA/chain-20261209-204648.log` (SHA-256
+`b322bdd0c2856ec59aa6718add1d28b1d777655b8417f8bdba72b1c7cfceda2a`
+and `f9758790d2ffc6bd4edbfa0dfe24f9f7e1ad0d3baafe62774574ce6f82014822`).
+On the same exact device/build and `bluetoothd` PID 75056, selector 0 returned
+scalar count 1 and cookie `0x000000010007020a`; the sole new `c262` object had
+that exact registry ID. Fifteen of fifteen checked reads resolved the current
+proc/task, exact IPC object, IOMachPort wrapper, backing ifnet
+`0xffffffe3601c6000`, and field `0xffffffe3601c62a8`. The raw value
+`0xaab282f050a4844c` was PAC-looking and stripped exactly to the pinned stock
+target `0xfffffff050a4844c`, whose first instruction was `0xd503245f` (`BTI c`).
+The local service release, exact post-close removal, and every cleanup gate
+passed. No crash report was newer than the earlier 20:12:37 schema-2 pair.
+The result is
+`physical-bluetooth-iouserethernet-selector-zero-stock-callback-lifecycle-proved`;
+it proves the bounded field observation and lifecycle, not invocation.
 
-The next separately scoped experiment may test stock callback consumption with
-a bounded deterministic trigger while leaving every callback and global field
-unchanged. Merely observing an ioctl return would need an independent
-discriminator that the exact created interface reached `if_check_multi`; it
-must not be promoted to chosen-PC or register control. Any later mutation-based
-callback canary needs its own exact before-state, authenticated-pointer
-provenance, controlled PC/register claim, deterministic trigger, return
-behavior, and verified restoration. It must not reuse the obsolete `+0x238`
-offset or treat `CNDPhysicalKCall1Probe` as a capability.
+## Next bounded experiment
+
+Schema 6 may test stock callback consumption while leaving every callback and
+global field unchanged. It should keep the exact schema-5 identity and checked
+field gates, then execute a paired privileged `AF_UNSPEC` `SIOCADDMULTI`
+stimulus inside the already-bound `bluetoothd` context. A unique unicast-form
+address must produce stock `ether_check_multi`'s `EADDRNOTAVAIL` result; the
+same address with only the Ethernet multicast bit set must be accepted and
+then removed. Callback and ifnet identity must remain exact before and after,
+and the added multicast membership must be independently cleaned up. The
+paired one-bit input differential is the discriminator; a lone ioctl result is
+insufficient. A pass may establish only input-dependent consumption of the
+observed stock callback and must not be promoted to chosen-PC or register
+control. Any later mutation-based callback canary needs its own exact
+before-state, authenticated-pointer provenance, controlled PC/register claim,
+deterministic trigger, return behavior, and verified restoration. It must not
+reuse the obsolete `+0x238` offset or treat `CNDPhysicalKCall1Probe` as a
+capability.
