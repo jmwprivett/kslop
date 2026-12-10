@@ -19,18 +19,19 @@ BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
 /// equals that cookie, and verified disappearance of that exact interface
 /// after IOServiceClose. If IOMACAddress is exposed, it must match the per-run
 /// address; absence of that optional registry property is recorded, not fatal.
-/// While the exact interface is alive, checked KRW reads resolve its backing
-/// ifnet and require the PAC-encoded +0x2a8 if_check_multi field to strip to
-/// the pinned stock 23A341 ether_check_multi BTI entry. Inside the already
-/// bound bluetoothd thread, a bounded ENXIO-only SIOCGIFFLAGS readiness poll
-/// first proves the exact BSD interface is attached. A paired AF_UNSPEC
-/// SIOCADDMULTI stimulus then
-/// requires a one-bit unicast/multicast differential: EADDRNOTAVAIL versus
-/// success, followed by exact removal and ENOENT. The ifnet and callback must
-/// remain unchanged afterward. Services and the target socket are released
-/// before close. No kernel or callback-field write, connection export, kernel
-/// call, GOT mutation, task-control route, or executable-memory operation is
-/// attempted.
+/// For exactly that selector call, the probe snapshots an aligned 32-byte
+/// callback-source GOT region, verifies the pinned load/PACIA/store producer,
+/// changes only the first qword to an existing BTI return-ENOEXEC entry, and
+/// requires exact armed readback. It restores and verifies all 32 original
+/// bytes immediately after the call, before cookie readback, registry polling,
+/// callback observation, or triggering, then verifies the region again as the
+/// first cleanup action. Checked KRW reads require the new PAC-encoded +0x2a8
+/// if_check_multi field to strip to that chosen entry. Inside the already-bound
+/// bluetoothd thread, exact-ifindex MCAST_JOIN_GROUP requests must produce a
+/// one-bit EINVAL/ENOEXEC differential while the PF_INET protocol bucket is
+/// empty. The callback field is never written. This is bounded fixed-ABI
+/// chosen-PC evidence only, not chosen registers, general kcall, a PAC oracle,
+/// task control, or executable-memory admission.
 void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
     CNDPhysicalBluetoothIOUserEthernetSelectorProbeCompletion completion);
 

@@ -22195,16 +22195,16 @@ static void settings_run_physical_bluetooth_selector_probe_action(
             "KRW generation. The probe wakes and binds the genuine bluetoothd "
             "task through the proved one-thread identity RemoteCall path, opens "
             "IOUserEthernetResource there, and invokes selector 0 through the "
-            "shared bounded AAPCS64 stack-argument API. It requires a nonzero "
-            "controller cookie, one new c26-prefixed interface registry ID, and "
-            "a checked read-only observation that ifnet+0x2a8 carries the pinned "
-            "stock ether_check_multi callback. It then runs a paired target-side "
-            "ENXIO-only BSD attachment readiness poll followed by a SIOCADDMULTI "
-            "one-bit input differential, requires EADDRNOTAVAIL versus "
-            "success, removes the accepted membership, proves ENOENT, and rechecks "
-            "the unchanged callback before IOServiceClose. No kernel/callback-field "
-            "write, connection export, GOT mutation, kcall, provider, task-control, "
-            "or RX operation runs.\n");
+            "shared bounded AAPCS64 stack-argument API. For exactly that selector "
+            "call, it replaces one pinned callback-source GOT slot with an existing "
+            "BTI return-ENOEXEC entry, then restores and verifies the complete "
+            "32-byte source region before reading the cookie, polling registry "
+            "state, observing the callback, or triggering it. A pass requires the "
+            "selector-created ifnet callback to strip to that chosen entry and an "
+            "exact-ifindex one-bit EINVAL/ENOEXEC differential with an empty PF_INET "
+            "protocol bucket. The callback field itself is read-only. This is a "
+            "bounded fixed-ABI chosen-PC canary, not chosen registers, general "
+            "kcall, provider, task-control, or RX admission.\n");
         if (!settings_ensure_krw_for_probe()) {
             log_user("[BLUETOOTH_SELECTOR] Shared KRW acquisition or validation failed.\n");
             log_session_end();
@@ -22230,15 +22230,15 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     isKindOfClass:NSString.class]
                     ? report[@"result"] : @"unknown-result";
                 BOOL success = [report[
-                    @"bluetoothIOUserEthernetSelectorZeroStockCallbackConsumptionLifecycleProved"]
+                    @"bluetoothIOUserEthernetSelectorZeroChosenPCCallbackConsumptionLifecycleProved"]
                     boolValue];
                 NSString *failureStage = [report[@"failureStage"]
                     isKindOfClass:NSString.class]
                     ? report[@"failureStage"] : @"unknown";
                 log_user("[BLUETOOTH_SELECTOR] result=%s failure-stage=%s "
                     "target-pid=%lld selector=%lld cookie=%s interface=%s/%s "
-                    "check-multi=%s stock=%s consumed=%s unicast=%lld/%lld "
-                    "multicast=%lld/%lld bsd-ready-attempts=%lld "
+                    "check-multi=%s chosen=%s consumed=%s source-restore=%s/%s "
+                    "ifindex=%lld control=%lld/%lld chosen-result=%lld/%lld "
                     "stack-calls=%lld stack-words=%lld stack-failures=%lld "
                     "removed=%s cleanup=%s kcall=no report=%s\n",
                     result.UTF8String ?: "unknown-result",
@@ -22250,15 +22250,19 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     [report[@"createdInterfaceRegistryID"] UTF8String] ?: "not-reached",
                     [report[@"createdInterfaceObservationCheckMultiTarget"]
                         UTF8String] ?: "not-reached",
-                    [report[@"createdInterfaceStockCheckMultiObserved"] boolValue]
+                    [report[@"createdInterfaceExpectedCheckMultiObserved"] boolValue]
                         ? "yes" : "no",
                     [report[@"callbackConsumptionProved"] boolValue]
                         ? "yes" : "no",
-                    [report[@"callbackConsumptionUnicastAddResult"] longLongValue],
-                    [report[@"callbackConsumptionUnicastAddErrno"] longLongValue],
-                    [report[@"callbackConsumptionMulticastAddResult"] longLongValue],
-                    [report[@"callbackConsumptionMulticastAddErrno"] longLongValue],
-                    [report[@"callbackConsumptionBSDReadinessAttempts"] longLongValue],
+                    [report[@"callbackSourceImmediateReadbackExact"] boolValue]
+                        ? "yes" : "no",
+                    [report[@"callbackSourceFinalReadbackExact"] boolValue]
+                        ? "yes" : "no",
+                    [report[@"callbackConsumptionIfIndex"] longLongValue],
+                    [report[@"callbackConsumptionIndexControlResult"] longLongValue],
+                    [report[@"callbackConsumptionIndexControlErrno"] longLongValue],
+                    [report[@"callbackConsumptionIndexMulticastResult"] longLongValue],
+                    [report[@"callbackConsumptionIndexMulticastErrno"] longLongValue],
                     [report[@"stackArgumentCalls"] longLongValue],
                     [report[@"stackArgumentWordsStaged"] longLongValue],
                     [report[@"stackArgumentFailures"] longLongValue],
@@ -22272,7 +22276,7 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                 if (completion) completion(report);
                 settings_post_actions_complete_async(success,
                     success
-                        ? @"bluetoothd selector-0 stock callback consumption lifecycle passed."
+                        ? @"bluetoothd selector-0 bounded chosen-PC callback canary passed."
                         : [NSString stringWithFormat:
                             @"Bluetooth selector probe finished: %@.", result]);
             });
@@ -22392,7 +22396,7 @@ static void settings_run_physical_bluetooth_broker_probe_action(
             running =
                 CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning();
             confirmTitle = @"Probe bluetoothd IOUserEthernet Selector 0?";
-            confirmMessage = @"Exact physical iPhone17,2 / 23A341 lifecycle experiment. It reuses the shared KRW owner and the proved one-thread bluetoothd identity RemoteCall transport with the same permission-gated, post-arm CoreBluetooth state handshake. Inside the genuine entitlement-bearing bluetoothd task it opens IOUserEthernetResource and calls external-method selector 0 using the shared AAPCS64 stack-argument API. A pass requires KERN_SUCCESS, a nonzero controller cookie, one newly observed c26-prefixed IOUserEthernetInterface registry ID and BSD name, then disappearance of that exact interface after closing the target connection. It does not export the connection, invoke a callback or ioctl, mutate a GOT or kernel field, use kcall/kcall1 or a provider, control a task through a forged right, or create executable memory.";
+            confirmMessage = @"Exact physical iPhone17,2 / 23A341 bounded chosen-PC canary. It reuses the shared KRW owner and proved one-thread bluetoothd RemoteCall transport, then replaces one pinned IOUserEthernet callback-source GOT entry with an existing BTI return-ENOEXEC function for exactly one selector-0 call. The complete 32-byte source region must be restored and read back before the cookie, registry object, or callback is inspected. A pass requires the selector-created ifnet callback to strip to that chosen function and an exact-ifindex one-bit EINVAL/ENOEXEC differential with no PF_INET protocol resolver. The callback field is never written, no executable memory is created, and the result is not chosen-register execution, general kcall, or RX admission.";
             runTitle = @"Run Selector Probe";
             break;
         case 43:
