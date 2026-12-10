@@ -41,7 +41,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
         )
-        self.assertIn('@"schemaVersion": @3', self.selector)
+        self.assertIn('@"schemaVersion": @4', self.selector)
 
     def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
         action_start = self.settings.index(
@@ -125,7 +125,16 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn("createdInterfaceRegistryID", self.selector)
         self.assertIn("createdInterfaceBSDName", self.selector)
         self.assertIn("createdInterfaceHardwareAddressMatched", self.selector)
-        self.assertIn("[macAddress isEqualToString:expectedMAC]", self.selector)
+        self.assertIn("createdInterfaceHardwareAddressObserved", self.selector)
+        self.assertIn(
+            "createdInterfaceRegistryIDMatchedControllerCookie", self.selector
+        )
+        self.assertIn("createdInterfaceIdentityVerified", self.selector)
+        self.assertIn("registryIDMatchedControllerCookie", self.selector)
+        self.assertIn("interfaceMACCompatible", self.selector)
+        self.assertIn(
+            "beforeIDs, interfacesAfter, nil", self.selector
+        )
         self.assertIn("CND_BT_SELECTOR_CREATE_POLLS", self.selector)
 
     def test_cleanup_closes_connection_then_proves_exact_removal(self) -> None:
@@ -170,8 +179,9 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertNotIn("do_remote_call_stable_with_stack_args(", baseline)
 
     def test_documentation_keeps_implemented_separate_from_physical_proof(self) -> None:
-        self.assertIn("physical-negative at the pre-dispatch stack-ABI gate", self.doc)
-        self.assertIn("schema-3 no-SP-mutation repair", self.doc)
+        self.assertIn("physical-negative at the interface-identity observation gate", self.doc)
+        self.assertIn("schema-3 physical run passed that preflight", self.doc)
+        self.assertIn("schema 4", self.doc)
         self.assertIn("selector was not dispatched", self.doc)
         self.assertIn("does not establish a signer oracle", self.doc)
         self.assertIn("ifnet + 0x2a8", self.doc)

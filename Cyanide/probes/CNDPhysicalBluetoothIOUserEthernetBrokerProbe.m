@@ -1045,7 +1045,7 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
     NSData *macData = [NSData dataWithBytes:mac length:sizeof(mac)];
     NSMutableDictionary<NSString *, id> *report = [@{
         @"schema": @CND_BT_SELECTOR_SCHEMA,
-        @"schemaVersion": @3,
+        @"schemaVersion": @4,
         @"evidenceClass": @"implemented",
         @"claimScope":
             @"bounded bluetoothd target-resident IOUserEthernet selector-0 interface creation and connection-close teardown only",
@@ -1460,8 +1460,7 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
         interfacesAfter = CNDPhysicalBluetoothSelectorInterfaces();
         createdCandidates =
             CNDPhysicalBluetoothSelectorNewPrefixedInterfaces(
-                beforeIDs, interfacesAfter,
-                report[@"interfaceHardwareAddress"]);
+                beforeIDs, interfacesAfter, nil);
         if (createdCandidates.count == 1) break;
         if (poll + 1 < CND_BT_SELECTOR_CREATE_POLLS) {
             usleep(CND_BT_SELECTOR_POLL_US);
@@ -1482,12 +1481,26 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
     report[@"createdInterfaceRegistryID"] = createdRegistryID ?: @"";
     report[@"createdInterfaceBSDName"] = createdBSDName ?: @"";
     report[@"createdInterfaceHardwareAddress"] = createdMACAddress ?: @"";
-    BOOL interfaceMACMatched = [createdMACAddress isEqualToString:
-        report[@"interfaceHardwareAddress"]];
+    BOOL interfaceMACObserved = createdMACAddress.length > 0;
+    BOOL interfaceMACMatched = interfaceMACObserved &&
+        [createdMACAddress isEqualToString:
+            report[@"interfaceHardwareAddress"]];
+    BOOL interfaceMACCompatible = !interfaceMACObserved ||
+        interfaceMACMatched;
+    BOOL registryIDMatchedControllerCookie =
+        createdRegistryID.length > 0 &&
+        [createdRegistryID isEqualToString:
+            CNDPhysicalBluetoothBrokerHex(controllerCookie)];
+    report[@"createdInterfaceHardwareAddressObserved"] = @(
+        interfaceMACObserved);
     report[@"createdInterfaceHardwareAddressMatched"] = @(interfaceMACMatched);
+    report[@"createdInterfaceHardwareAddressRequiredForIdentity"] = @NO;
+    report[@"createdInterfaceRegistryIDMatchedControllerCookie"] = @(
+        registryIDMatchedControllerCookie);
     BOOL interfaceCreated = createdRegistryID.length > 0 &&
         [createdBSDName hasPrefix:@CND_BT_SELECTOR_PREFIX] &&
-        interfaceMACMatched;
+        registryIDMatchedControllerCookie && interfaceMACCompatible;
+    report[@"createdInterfaceIdentityVerified"] = @(interfaceCreated);
     report[@"interfaceCreationObserved"] = @(interfaceCreated);
     failureStage = @"interface-creation-observation";
     if (!interfaceCreated) goto cleanup;
@@ -1642,7 +1655,7 @@ void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
             &gCNDPhysicalBluetoothSelectorProbeRunning, 0, 1)) {
         NSDictionary *report = @{
             @"schema": @CND_BT_SELECTOR_SCHEMA,
-            @"schemaVersion": @3,
+            @"schemaVersion": @4,
             @"evidenceClass": @"not-run",
             @"result": @"refused-already-running",
         };

@@ -1,8 +1,9 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
-Status: **physical-negative at the pre-dispatch stack-ABI gate; the schema-2
-SDK-accessor attempt crashed Cyanide, and the schema-3 no-SP-mutation repair is
-implemented but not yet physically run**.
+Status: **physical-negative at the interface-identity observation gate; schema
+3 physically passed the repaired stack ABI and selector dispatch, and schema 4
+corrects the report's overly strict MAC-property requirement but is not yet
+physically run**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -65,6 +66,17 @@ completion SP strips to the same canonical value. The harmless two-stack-word
 target `getpid` preflight remains before scratch allocation or
 `IOServiceOpen`, so a failed ABI still stops before creating an IOKit resource.
 
+The retained schema-3 physical run passed that preflight and the selector call:
+two stack-argument calls staged four words with no staging or restoration
+failure, selector 0 returned `KERN_SUCCESS`, scalar output count 1, and
+controller cookie `0x000000010006ff7f`. The post-selector inventory contained
+exactly one new `c260` object whose registry ID was the same
+`0x000000010006ff7f`, and the post-close inventory was empty. The report still
+returned physical-negative because the registry snapshot did not expose the
+optional `IOMACAddress` property and schema 3 filtered the object out before
+testing the cookie identity. That is an observation-gate false negative, not a
+selector or cleanup failure.
+
 Existing eight-register entry points remain wrappers over a zero-stack-word
 call and retain their prior behavior. This is argument marshalling for existing
 signed userspace code; it does not create executable memory, add a PAC oracle,
@@ -92,8 +104,10 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
    stack arguments;
 9. requires `KERN_SUCCESS`, a nonzero cookie, output count 1, one successful
    two-word stack frame with no staging/restore failure, and exactly one new
-   `c26*` interface with a nonzero registry ID, BSD name, and `IOMACAddress`
-   equal to the per-run random MAC; and
+   `c26*` interface whose nonzero registry ID exactly equals the returned
+   controller cookie. If the registry exposes `IOMACAddress`, it must equal the
+   per-run random MAC; absence is recorded but does not discard an otherwise
+   exact cookie-identified object; and
 10. releases the connection service, closes the connection, polls until the
    exact created registry ID and every new `c26*` candidate disappear, releases
    the matching service, unmaps scratch, and destroys RemoteCall.
@@ -115,7 +129,8 @@ A complete pass may establish only:
 > On physical iPhone17,2 / 23A341 for the recorded boot and bluetoothd PID,
 > existing signed target-side selector 0 accepted the serialized properties,
 > returned a controller cookie, created one IOUserEthernetInterface identified
-> by its new registry ID, BSD prefix, and per-run MAC, and removed that interface
+> by a new registry ID equal to that cookie and the unique BSD prefix, accepted
+> the per-run MAC when the property was observable, and removed that interface
 > after its owning connection closed.
 
 It does not establish a signer oracle, callback reachability, chosen-PC or
@@ -124,7 +139,7 @@ bypass, PAC bypass, SPTM control, persistence, or an automated theming repair
 mechanism. Until a complete device report passes, the evidence class remains
 **physical-negative**, not physical-proved.
 
-## Retained physical-negative run
+## Retained physical-negative runs
 
 The schema-1 report and log are retained at
 `/tmp/cyanide-selector-log.HEqCK5/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
@@ -155,6 +170,23 @@ stack preflight ran before scratch and open, neither attempt reached
 `IOServiceOpen` or selector 0. These are transport-crash results, not selector
 rejections. Schema 3 removes the faulting accessor path and still makes no
 selector-success claim until a complete report passes.
+
+The schema-3 report and log are retained at
+`/tmp/cyanide-schema3.BxcfCT/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
+and `/tmp/cyanide-schema3.BxcfCT/chain-20261209-202225.log`. On exact
+`iPhone17,2` / `23A341`, it bound `bluetoothd` PID 75056, passed the target PID
+and two-word stack preflight, opened and validated the target-side resource,
+and dispatched selector 0 successfully. The call returned scalar count 1 and
+cookie `0x000000010006ff7f`; the only new registry object was `c260` with that
+exact registry ID. After closing the target connection, the interface inventory
+was empty and all release, close, unmap, and RemoteCall cleanup gates passed.
+Because the registry dictionary omitted `IOMACAddress`, the schema-3 candidate
+filter returned no candidate and the report stopped at
+`interface-creation-observation`. Schema 4 instead identifies the sole new
+prefixed object by exact cookie/registry-ID equality, records whether the MAC
+property was observable, and rejects it only if an observed MAC conflicts.
+This implementation change does not upgrade the evidence class; a fresh
+complete schema-4 device report is still required.
 
 ## If it passes
 

@@ -14,9 +14,11 @@ BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
 /// CoreBluetooth state handshake, opens IOUserEthernetResource inside the
 /// genuine entitlement-bearing target, then invokes only external-method
 /// selector 0 through the shared bounded stack-argument RemoteCall ABI.
-/// Success requires a nonzero controller cookie, a newly observed
-/// IOUserEthernetInterface registry ID with the unique probe name prefix, and
-/// verified disappearance of that exact interface after IOServiceClose.
+/// Success requires a nonzero controller cookie, exactly one newly observed
+/// IOUserEthernetInterface with the unique probe name prefix whose registry ID
+/// equals that cookie, and verified disappearance of that exact interface
+/// after IOServiceClose. If IOMACAddress is exposed, it must match the per-run
+/// address; absence of that optional registry property is recorded, not fatal.
 /// No connection export, kernel call, callback trigger, ioctl, GOT mutation,
 /// task-control route, or executable-memory operation is attempted.
 void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
