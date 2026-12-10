@@ -1045,7 +1045,7 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
     NSData *macData = [NSData dataWithBytes:mac length:sizeof(mac)];
     NSMutableDictionary<NSString *, id> *report = [@{
         @"schema": @CND_BT_SELECTOR_SCHEMA,
-        @"schemaVersion": @2,
+        @"schemaVersion": @3,
         @"evidenceClass": @"implemented",
         @"claimScope":
             @"bounded bluetoothd target-resident IOUserEthernet selector-0 interface creation and connection-close teardown only",
@@ -1642,7 +1642,7 @@ void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
             &gCNDPhysicalBluetoothSelectorProbeRunning, 0, 1)) {
         NSDictionary *report = @{
             @"schema": @CND_BT_SELECTOR_SCHEMA,
-            @"schemaVersion": @2,
+            @"schemaVersion": @3,
             @"evidenceClass": @"not-run",
             @"result": @"refused-already-running",
         };

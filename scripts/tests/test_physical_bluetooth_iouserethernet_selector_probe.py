@@ -41,7 +41,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
         )
-        self.assertIn('@"schemaVersion": @2', self.selector)
+        self.assertIn('@"schemaVersion": @3', self.selector)
 
     def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
         action_start = self.settings.index(
@@ -171,7 +171,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
 
     def test_documentation_keeps_implemented_separate_from_physical_proof(self) -> None:
         self.assertIn("physical-negative at the pre-dispatch stack-ABI gate", self.doc)
-        self.assertIn("schema-2 repair", self.doc)
+        self.assertIn("schema-3 no-SP-mutation repair", self.doc)
         self.assertIn("selector was not dispatched", self.doc)
         self.assertIn("does not establish a signer oracle", self.doc)
         self.assertIn("ifnet + 0x2a8", self.doc)

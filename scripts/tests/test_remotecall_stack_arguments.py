@@ -37,12 +37,11 @@ class RemoteCallStackArgumentTests(unittest.TestCase):
         self.assertIn("remote_write_internal(", stage)
         self.assertIn("memcmp(stagedBytes, verifiedBytes", stage)
         self.assertIn(
-            "remote_call_thread_state_get_stack_pointer(state)", stage
+            "remote_call_thread_state_strip_stack_pointer(state)", stage
         )
-        self.assertIn(
-            "remote_call_thread_state_set_stack_pointer(state, frame->callSP)",
-            stage,
-        )
+        self.assertIn("frame->callSP = originalSP;", stage)
+        self.assertNotIn("arm_thread_state64_get_sp", stage)
+        self.assertNotIn("arm_thread_state64_set_sp", stage)
         self.assertNotIn("state->__sp = frame->callSP", stage)
 
         helpers = self.source[
@@ -56,14 +55,14 @@ class RemoteCallStackArgumentTests(unittest.TestCase):
         self.assertIn("memcmp(frame->originalBytes, verifiedBytes", helpers)
         self.assertIn("remote_call_restore_stack_argument_bytes(frame)", restore)
         self.assertIn(
-            "remote_call_thread_state_set_stack_pointer(\n"
-            "        state, frame->originalSP)",
-            restore,
+            "remote_call_thread_state_strip_stack_pointer(state)", restore
         )
+        self.assertIn("completionSP == frame->originalSP", restore)
+        self.assertNotIn("arm_thread_state64_set_sp", restore)
         self.assertNotIn("state->__sp = frame->originalSP", restore)
         self.assertIn("g_RC_stackArgumentRestoreFailures++", restore)
 
-    def test_arm64e_stack_pointer_crosses_sdk_ptrauth_accessors(self) -> None:
+    def test_cross_task_arm64e_stack_pointer_is_stripped_not_authenticated(self) -> None:
         helpers_start = self.source.index(
             "_Static_assert(sizeof(arm_thread_state64_internal)"
         )
@@ -73,9 +72,10 @@ class RemoteCallStackArgumentTests(unittest.TestCase):
         )
         helpers = self.source[helpers_start:helpers_end]
         self.assertIn("sizeof(arm_thread_state64_t)", helpers)
-        self.assertIn("arm_thread_state64_get_sp(sdkState)", helpers)
-        self.assertIn("arm_thread_state64_set_sp(sdkState, stackPointer)", helpers)
-        self.assertIn("arm_thread_state64_get_sp(verifiedState)", helpers)
+        self.assertIn("ptrauth_strip(", helpers)
+        self.assertIn("ptrauth_key_process_independent_data", helpers)
+        self.assertNotIn("arm_thread_state64_get_sp(sdkState)", helpers)
+        self.assertNotIn("arm_thread_state64_set_sp(sdkState", helpers)
 
     def test_invalid_and_nonreturning_requests_fail_closed(self) -> None:
         validation_start = self.source.index(

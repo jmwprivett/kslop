@@ -394,36 +394,23 @@ _Static_assert(sizeof(arm_thread_state64_internal) ==
     sizeof(arm_thread_state64_t),
     "RemoteCall ARM64 thread-state mirror must match the SDK layout");
 
-/* arm64e exposes SP as an opaque process-independent-data-signed field in
- * ARM_THREAD_STATE64. Reading or assigning the mirror's raw __sp value treats
- * those PAC bits as a userspace VM address (or resumes with an unsigned opaque
- * field). Always cross the SDK accessor boundary in both directions. The arm64
- * slice uses the same helpers, where they reduce to ordinary field access. */
-static uint64_t remote_call_thread_state_get_stack_pointer(
+/* An exception received from another arm64e task carries that task's opaque
+ * signed SP. Authenticating it with arm_thread_state64_get_sp() in Cyanide can
+ * raise EXC_ARM_PAC_FAIL because the data-pointer PAC context is not ours.
+ * ptrauth_strip is deliberately non-authenticating: it provides only the
+ * canonical address needed for bounded KRW while leaving the opaque field in
+ * the reply state completely untouched. */
+static uint64_t remote_call_thread_state_strip_stack_pointer(
     const arm_thread_state64_internal *state)
 {
     if (!state) return 0;
-    arm_thread_state64_t sdkState = {0};
-    memcpy(&sdkState, state, sizeof(sdkState));
-    return (uint64_t)arm_thread_state64_get_sp(sdkState);
-}
-
-static bool remote_call_thread_state_set_stack_pointer(
-    arm_thread_state64_internal *state,
-    uint64_t stackPointer)
-{
-    if (!state || !stackPointer ||
-        (stackPointer & ~UINT64_C(0x7fffffffff)) != 0) {
-        return false;
-    }
-    arm_thread_state64_t sdkState = {0};
-    memcpy(&sdkState, state, sizeof(sdkState));
-    arm_thread_state64_set_sp(sdkState, stackPointer);
-    memcpy(state, &sdkState, sizeof(sdkState));
-
-    arm_thread_state64_t verifiedState = {0};
-    memcpy(&verifiedState, state, sizeof(verifiedState));
-    return (uint64_t)arm_thread_state64_get_sp(verifiedState) == stackPointer;
+#if __has_feature(ptrauth_calls)
+    return (uint64_t)(uintptr_t)ptrauth_strip(
+        (void *)(uintptr_t)state->__sp,
+        ptrauth_key_process_independent_data);
+#else
+    return state->__sp;
+#endif
 }
 
 static bool remote_call_restore_stack_argument_bytes(
@@ -491,13 +478,12 @@ static bool remote_call_stage_stack_arguments(
     size_t frameBytes = (argumentBytes + 15U) & ~(size_t)15U;
     uint64_t rawSP = state->__sp;
     uint64_t originalSP =
-        remote_call_thread_state_get_stack_pointer(state);
+        remote_call_thread_state_strip_stack_pointer(state);
     if (!originalSP || (originalSP & UINT64_C(0xf)) != 0 ||
         (originalSP & ~UINT64_C(0x7fffffffff)) != 0 ||
-        frameBytes == 0 || frameBytes > sizeof(frame->originalBytes) ||
-        originalSP < frameBytes) {
+        frameBytes == 0 || frameBytes > sizeof(frame->originalBytes)) {
         printf("[RemoteCall] invalid target stack for function=%s "
-               "raw-sp=%#llx authenticated-sp=%#llx frame=%zu\n",
+               "raw-sp=%#llx canonical-sp=%#llx frame=%zu\n",
                name ?: "(stack-arg-call)",
                (unsigned long long)rawSP,
                (unsigned long long)originalSP, frameBytes);
@@ -506,7 +492,10 @@ static bool remote_call_stage_stack_arguments(
     }
 
     frame->originalSP = originalSP;
-    frame->callSP = originalSP - frameBytes;
+    /* AAPCS64 defines argument 9 at the entry SP. Snapshot and temporarily
+     * replace that caller-owned slot in place. Lowering SP would require a
+     * cross-task data-pointer signature that RemoteCall does not possess. */
+    frame->callSP = originalSP;
     frame->byteCount = frameBytes;
     if (!remote_read_internal(frame->callSP, frame->originalBytes,
                               frame->byteCount)) {
@@ -544,33 +533,12 @@ static bool remote_call_stage_stack_arguments(
         return false;
     }
 
-    if (!remote_call_thread_state_set_stack_pointer(state, frame->callSP)) {
-        bool bytesRestored =
-            remote_call_restore_stack_argument_bytes(frame);
-        bool spRestored = remote_call_thread_state_set_stack_pointer(
-            state, frame->originalSP);
-        printf("[RemoteCall] failed to install authenticated target stack "
-               "function=%s raw-sp=%#llx authenticated-sp=%#llx "
-               "call-sp=%#llx bytes-restored=%s sp-restored=%s\n",
-               name ?: "(stack-arg-call)",
-               (unsigned long long)rawSP,
-               (unsigned long long)frame->originalSP,
-               (unsigned long long)frame->callSP,
-               bytesRestored ? "yes" : "no",
-               spRestored ? "yes" : "no");
-        g_RC_stackArgumentFailures++;
-        if (!bytesRestored || !spRestored) {
-            g_RC_stackArgumentRestoreFailures++;
-        }
-        memset(frame, 0, sizeof(*frame));
-        return false;
-    }
-    printf("[RemoteCall] staged authenticated target stack function=%s "
-           "raw-sp=%#llx authenticated-sp=%#llx call-sp=%#llx words=%zu\n",
+    printf("[RemoteCall] staged target stack in place function=%s "
+           "raw-sp=%#llx canonical-sp=%#llx words=%zu\n",
            name ?: "(stack-arg-call)",
            (unsigned long long)rawSP,
            (unsigned long long)frame->originalSP,
-           (unsigned long long)frame->callSP, stackArgumentCount);
+           stackArgumentCount);
     frame->staged = true;
     g_RC_stackArgumentWordsStaged += stackArgumentCount;
     return true;
@@ -584,17 +552,22 @@ static bool remote_call_restore_stack_arguments(
     if (!frame || !state) return false;
     if (!frame->staged) return true;
 
+    uint64_t completionSP =
+        remote_call_thread_state_strip_stack_pointer(state);
+    bool spUnchanged = completionSP == frame->originalSP;
     bool bytesRestored = remote_call_restore_stack_argument_bytes(frame);
-    bool spRestored = remote_call_thread_state_set_stack_pointer(
-        state, frame->originalSP);
-    bool restored = bytesRestored && spRestored;
+    bool restored = bytesRestored && spUnchanged;
     frame->staged = false;
     if (!restored) {
         printf("[RemoteCall] failed to restore target stack function=%s "
-               "sp=%#llx bytes=%zu\n",
+               "raw-sp=%#llx completion-sp=%#llx expected-sp=%#llx "
+               "bytes=%zu bytes-restored=%s\n",
                name ?: "(stack-arg-call)",
-               (unsigned long long)frame->callSP, frame->byteCount);
-        g_RC_ioFailures++;
+               (unsigned long long)state->__sp,
+               (unsigned long long)completionSP,
+               (unsigned long long)frame->originalSP,
+               frame->byteCount, bytesRestored ? "yes" : "no");
+        if (!bytesRestored) g_RC_ioFailures++;
         g_RC_stackArgumentFailures++;
         g_RC_stackArgumentRestoreFailures++;
     }

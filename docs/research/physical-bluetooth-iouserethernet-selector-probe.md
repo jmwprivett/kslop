@@ -1,7 +1,8 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
-Status: **physical-negative at the pre-dispatch stack-ABI gate; schema-2 repair
-implemented and host-tested, not yet physically rerun**.
+Status: **physical-negative at the pre-dispatch stack-ABI gate; the schema-2
+SDK-accessor attempt crashed Cyanide, and the schema-3 no-SP-mutation repair is
+implemented but not yet physically run**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -39,7 +40,8 @@ engine:
   stopped;
 - writes and reads back the argument frame before dispatch;
 - restores and verifies the original bytes at the expected completion trap;
-- restores the pre-call SP before the target thread remains parked; and
+- leaves the target's opaque SP field unchanged and requires the canonical SP
+  at completion to equal the pre-call value; and
 - fails closed for one-way calls, invalid arrays/counts, unexpected completion,
   restore failure, and the unchanged eight-register-only vPhone protocol.
 
@@ -47,12 +49,21 @@ The first physical selector run exposed an arm64e-specific bug in that shared
 engine before selector dispatch. `arm_thread_state64_t` stores SP as an opaque
 process-independent-data PAC-signed field. The implementation copied the raw
 mirror field directly and tried to read stack memory at the resulting
-`0x5a82016f291c50`; VM lookup for `0x5a82016f290000` failed. Schema 2 now obtains
-and updates SP only through the SDK `arm_thread_state64_get_sp` and
-`arm_thread_state64_set_sp` accessors, with a layout assertion and a read-back
-check. It also runs a harmless two-stack-word target `getpid` preflight before
-allocating scratch or opening any IOKit resource. A failed stack ABI therefore
-stops before the probe can create a target connection.
+`0x5a82016f291c50`; VM lookup for `0x5a82016f290000` failed. Schema 2 attempted
+to authenticate that cross-task opaque field with the SDK
+`arm_thread_state64_get_sp` accessor. Two physical attempts proved that was
+also invalid: Cyanide raised `EXC_ARM_PAC_FAIL` in the accessor, and the active
+exception handler's death left bluetoothd stopped at the deliberate RemoteCall
+trap, producing a paired bluetoothd `SIGTRAP` report.
+
+Schema 3 no longer authenticates, re-signs, or changes SP. AAPCS64 already
+places argument 9 at the current entry SP, so the engine non-authentically
+strips PAC only to derive the canonical KRW address, snapshots and replaces the
+bounded argument slots in place, preserves the opaque state field byte for
+byte, restores the original stack bytes at completion, and verifies that the
+completion SP strips to the same canonical value. The harmless two-stack-word
+target `getpid` preflight remains before scratch allocation or
+`IOServiceOpen`, so a failed ABI still stops before creating an IOKit resource.
 
 Existing eight-register entry points remain wrappers over a zero-stack-word
 call and retain their prior behavior. This is argument marshalling for existing
@@ -130,6 +141,20 @@ RemoteCall failure prevented the opened target resources from being closed by
 that run, and the report correctly recorded incomplete cleanup. Schema 2 moves
 the repaired ABI preflight ahead of resource creation and splits
 `selectorCallAttempted` from `selectorDispatched` so neither ambiguity recurs.
+
+The two schema-2 session logs and crash pairs are retained in
+`/tmp/cyanide-crash.gFw3wk/` as `chain-20261209-201227.log`,
+`chain-20261209-201236.log`,
+`Cyanide-2026-12-09-201228.000.ips`,
+`bluetoothd-2026-12-09-201228.ips`,
+`Cyanide-2026-12-09-201237.000.ips`, and
+`bluetoothd-2026-12-09-201237.ips`. Both Cyanide reports are
+`EXC_ARM_PAC_FAIL` at `remote_call_thread_state_get_stack_pointer`; both target
+reports are the corresponding unhandled RemoteCall `SIGTRAP`. Because the
+stack preflight ran before scratch and open, neither attempt reached
+`IOServiceOpen` or selector 0. These are transport-crash results, not selector
+rejections. Schema 3 removes the faulting accessor path and still makes no
+selector-success claim until a complete report passes.
 
 ## If it passes
 
