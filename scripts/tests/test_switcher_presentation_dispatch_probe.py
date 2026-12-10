@@ -151,7 +151,7 @@ class SwitcherPresentationDispatchProbeTests(unittest.TestCase):
         )
         for label in labels:
             self.assertIn(label, self.settings)
-        self.assertIn("case RootSectionProbes:         return 17;", self.settings)
+        self.assertIn("case RootSectionProbes:         return 19;", self.settings)
 
     def test_launch_arguments_cover_all_switcher_operations(self):
         for argument in (

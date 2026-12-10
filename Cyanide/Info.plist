@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Cyanide uses Bluetooth access only when you run the bluetoothd broker research probe, to perform a bounded state handshake without scanning for or connecting to devices.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>kslop uses the local network only when you manually enable its authenticated development Lab Bridge.</string>
 	<key>UIApplicationSceneManifest</key>

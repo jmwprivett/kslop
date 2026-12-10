@@ -166,7 +166,7 @@ class CCVolumeSpeakerDispatchProbeTests(unittest.TestCase):
             "--cc-volume-speaker-presentation-verify-original",
         ):
             self.assertIn(argument, self.app_delegate)
-        self.assertIn("case RootSectionProbes:         return 17;", self.settings)
+        self.assertIn("case RootSectionProbes:         return 19;", self.settings)
 
     def test_claim_is_implemented_not_runtime_or_appearance_proved(self):
         self.assertFalse(self.manifest["runtimeVerified"])

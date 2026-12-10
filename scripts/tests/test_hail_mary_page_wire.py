@@ -231,7 +231,7 @@ class HailMaryPageWireTests(unittest.TestCase):
         settings = SETTINGS.read_text()
         # Fourth row of the dedicated Probes section; Quick Actions keeps its
         # pinned six rows, so no retained diagnostic is exposed by this.
-        self.assertRegex(settings, r"case RootSectionProbes:\s+return 17;")
+        self.assertRegex(settings, r"case RootSectionProbes:\s+return 19;")
         self.assertIn("case RootSectionActions:        return 6;", settings)
         self.assertIn('@"Run Hail Mary .34 Page Wire"', settings)
         self.assertIn('@"Hail Mary .34 Wire Running…"', settings)

@@ -1,0 +1,182 @@
+"""Contract checks for the physical bluetoothd selector-0 lifecycle probe."""
+
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE_PATH = (
+    ROOT / "Cyanide/probes/CNDPhysicalBluetoothIOUserEthernetBrokerProbe.m"
+)
+HEADER_PATH = (
+    ROOT / "Cyanide/probes/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.h"
+)
+SETTINGS_PATH = ROOT / "Cyanide/SettingsViewController.m"
+REMOTE_HEADER_PATH = ROOT / "Cyanide/TaskRop/RemoteCall.h"
+DOC_PATH = (
+    ROOT / "docs/research/physical-bluetooth-iouserethernet-selector-probe.md"
+)
+
+
+class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = SOURCE_PATH.read_text(encoding="utf-8")
+        cls.selector = cls.source[cls.source.index(
+            "#pragma mark - Target-resident selector-0 lifecycle probe"
+        ):]
+        cls.header = HEADER_PATH.read_text(encoding="utf-8")
+        cls.settings = SETTINGS_PATH.read_text(encoding="utf-8")
+        cls.remote_header = REMOTE_HEADER_PATH.read_text(encoding="utf-8")
+        cls.doc = DOC_PATH.read_text(encoding="utf-8")
+
+    def test_probe_has_a_separate_public_entry_point_and_report(self) -> None:
+        self.assertIn(
+            "CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(", self.header
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsSupported(",
+            self.header,
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
+        )
+        self.assertIn('@"schemaVersion": @2', self.selector)
+
+    def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
+        action_start = self.settings.index(
+            "static void settings_run_physical_bluetooth_selector_probe_action("
+        )
+        action_end = self.settings.index(
+            "static void settings_run_physical_bluetooth_broker_probe_action(",
+            action_start,
+        )
+        action = self.settings[action_start:action_end]
+        lifecycle = action.index("settings_ensure_krw_for_probe()")
+        probe = action.index(
+            "CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun("
+        )
+        self.assertLess(lifecycle, probe)
+        self.assertNotIn("kexploit_opa334", action)
+        self.assertNotIn("krw_persistence_recover", action)
+
+    def test_exact_physical_scope_and_existing_idle_daemon_initializer(self) -> None:
+        self.assertIn(
+            "CNDPhysicalBluetoothIOUserEthernetBrokerProbeIsSupported(&reason)",
+            self.selector,
+        )
+        self.assertIn(
+            "init_remote_call_identity_bootstrap_original_thread_only_with_provoker(",
+            self.selector,
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothBrokerQueueBootstrapProvoker", self.selector
+        )
+        self.assertIn("selector-post-arm-bootstrap", self.selector)
+        self.assertIn("bootstrapLivenessFailure", self.selector)
+
+    def test_target_identity_open_and_validation_precede_selector(self) -> None:
+        marker = self.selector.index('"getpid"')
+        preflight = self.selector.index(
+            "do_remote_call_stable_with_stack_args(", marker
+        )
+        open_call = self.selector.index('"IOServiceOpen"', preflight)
+        connection_service = self.selector.index(
+            '"IOConnectGetService"', open_call
+        )
+        class_check = self.selector.index('"IOObjectConformsTo"', connection_service)
+        selector = self.selector.index(
+            "do_remote_call_stable_with_stack_args(", class_check
+        )
+        self.assertLess(marker, open_call)
+        self.assertLess(marker, preflight)
+        self.assertLess(preflight, open_call)
+        self.assertLess(open_call, connection_service)
+        self.assertLess(connection_service, class_check)
+        self.assertLess(class_check, selector)
+
+    def test_selector_zero_uses_full_ten_argument_contract(self) -> None:
+        self.assertIn("CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT", self.selector)
+        self.assertIn("uint64_t stackArguments[2] = {0, 0};", self.selector)
+        self.assertIn('"IOConnectCallMethod"', self.selector)
+        self.assertIn("registerArguments, stackArguments, 2", self.selector)
+        self.assertIn("controllerCookieAddress", self.selector)
+        self.assertIn("scalarOutputCountAddress", self.selector)
+        self.assertIn("selectorStackArgumentABIVerified", self.selector)
+        self.assertIn("stackArgumentPreflightVerified", self.selector)
+        self.assertIn("beforeStackArgumentPreflight", self.selector)
+        self.assertIn("afterStackArgumentPreflight", self.selector)
+        self.assertIn("selectorCallAttempted", self.selector)
+        self.assertIn("selectorDispatched", self.selector)
+        self.assertIn(
+            "afterStackPreflight.stackArgumentCalls + 1", self.selector
+        )
+        self.assertIn(
+            "afterStackPreflight.stackArgumentWordsStaged + 2", self.selector
+        )
+        self.assertIn("do_remote_call_stable_with_stack_args(", self.remote_header)
+
+    def test_interface_effect_has_unique_identity_and_bounded_poll(self) -> None:
+        self.assertIn('#define CND_BT_SELECTOR_PREFIX "c26"', self.selector)
+        self.assertIn('@"HardwareAddress": macData', self.selector)
+        self.assertIn('@"NamePrefix": @CND_BT_SELECTOR_PREFIX', self.selector)
+        self.assertIn("createdInterfaceCandidateCount", self.selector)
+        self.assertIn("createdCandidates.count == 1", self.selector)
+        self.assertIn("createdInterfaceRegistryID", self.selector)
+        self.assertIn("createdInterfaceBSDName", self.selector)
+        self.assertIn("createdInterfaceHardwareAddressMatched", self.selector)
+        self.assertIn("[macAddress isEqualToString:expectedMAC]", self.selector)
+        self.assertIn("CND_BT_SELECTOR_CREATE_POLLS", self.selector)
+
+    def test_cleanup_closes_connection_then_proves_exact_removal(self) -> None:
+        cleanup = self.selector[self.selector.index("cleanup: {"):]
+        release = cleanup.index('"IOObjectRelease"')
+        close = cleanup.index('"IOServiceClose"')
+        removal = cleanup.index("CNDPhysicalBluetoothSelectorRegistryIDs")
+        unmap = cleanup.index('"munmap"')
+        destroy = cleanup.index("destroy_remote_call()")
+        self.assertLess(release, close)
+        self.assertLess(close, removal)
+        self.assertLess(removal, unmap)
+        self.assertLess(unmap, destroy)
+        self.assertIn("remainingCandidates.count == 0", cleanup)
+        self.assertIn("interfaceRemovalVerified = !selectorDispatched", cleanup)
+        self.assertIn("interfaceCleanupVerified", cleanup)
+        self.assertIn("cleanupComplete", cleanup)
+
+    def test_probe_does_not_expand_into_adjacent_capabilities(self) -> None:
+        for forbidden in (
+            "remote_call_transfer_send_right_to_target(",
+            "remote_call_deallocate_target_send_right(",
+            "kexploit_opa334(",
+            "kcall1(",
+            "IOConnectCallScalarMethod",
+            "ioctl(",
+            "kwrite",
+            "mprotect",
+            "PROT_EXEC",
+        ):
+            self.assertNotIn(forbidden, self.selector)
+        self.assertIn('@"callbackTriggerAttempted": @NO', self.selector)
+        self.assertIn('@"newExecutableMappingUsed": @NO', self.selector)
+
+    def test_baseline_schema_five_probe_remains_selector_free(self) -> None:
+        baseline_end = self.source.index(
+            "#pragma mark - Target-resident selector-0 lifecycle probe"
+        )
+        baseline = self.source[:baseline_end]
+        self.assertIn('@"schemaVersion": @5', baseline)
+        self.assertIn('@"externalMethodSelectorInvoked": @NO', baseline)
+        self.assertNotIn("do_remote_call_stable_with_stack_args(", baseline)
+
+    def test_documentation_keeps_implemented_separate_from_physical_proof(self) -> None:
+        self.assertIn("physical-negative at the pre-dispatch stack-ABI gate", self.doc)
+        self.assertIn("schema-2 repair", self.doc)
+        self.assertIn("selector was not dispatched", self.doc)
+        self.assertIn("does not establish a signer oracle", self.doc)
+        self.assertIn("ifnet + 0x2a8", self.doc)
+        self.assertIn("unfinished", self.doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

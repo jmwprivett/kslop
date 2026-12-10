@@ -452,7 +452,7 @@ class SnowBoardIconFixesTests(unittest.TestCase):
             "Clock, and Hail Mary transparency",
             self.settings,
         )
-        self.assertIn("case RootSectionProbes:         return 17;", self.settings)
+        self.assertIn("case RootSectionProbes:         return 19;", self.settings)
         for row in (17, 18, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37):
             self.assertRegex(self.settings, rf"\b{row}\b")
         self.assertIn("settings_root_probe_underlying_row", self.settings)

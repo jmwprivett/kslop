@@ -26,7 +26,9 @@ class PhysicalCalculatorPACProbeTests(unittest.TestCase):
         self.assertIn("identityThreadRightExact", source)
         self.assertIn("identityTaskRightExact", source)
         self.assertIn(
-            "init_remote_call_configured(process, false, 1, nil)", source
+            "init_remote_call_identity_bootstrap_original_thread_only_with_provoker(\n"
+            "            process, firstExceptionTimeoutMS, NULL, NULL)",
+            source,
         )
         self.assertIn("identity-oldest-main-first-with-fallback", source)
         self.assertIn("[candidateIndices addObject:@0]", source)

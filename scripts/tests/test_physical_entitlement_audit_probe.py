@@ -316,7 +316,7 @@ class EntitlementAuditProbeTests(unittest.TestCase):
         # Row three of the same dedicated section; the fourth row is the
         # read-only Hail Mary .34 page-wire probe. Quick Actions stays pinned
         # so the retained-but-unexposed diagnostics cannot ride along.
-        self.assertRegex(settings, r"case RootSectionProbes:\s+return 17;")
+        self.assertRegex(settings, r"case RootSectionProbes:\s+return 19;")
         self.assertIn("case RootSectionActions:        return 6;", settings)
         self.assertIn("CNDPhysicalEntitlementAuditProbeIsSupported(&reason)",
                       settings)

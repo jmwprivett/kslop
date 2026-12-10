@@ -6,6 +6,7 @@
 //
 
 #import <Foundation/Foundation.h>
+#import <mach/arm/thread_status.h>
 #import <mach/mach.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -119,6 +120,18 @@ static uint64_t do_remote_call_stable_internal(int timeout, const char *name,
 static uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr, const char *name,
     uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7);
+static uint64_t do_remote_call_temp_with_stack_args_internal(
+    int timeout, const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments, size_t stackArgumentCount);
+static uint64_t do_remote_call_stable_with_stack_args_internal(
+    int timeout, const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments, size_t stackArgumentCount);
+static uint64_t do_remote_call_stable_addr_with_stack_args_internal(
+    int timeout, uint64_t pcAddr, const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments, size_t stackArgumentCount);
 static bool remote_read_internal(uint64_t src, void *dst, uint64_t size);
 static bool remote_write_internal(uint64_t dst, const void *src, uint64_t size);
 static int destroy_remote_call_internal(void);
@@ -182,6 +195,15 @@ typedef struct RemoteCallState {
     bool identityConverterUnavailable;
     uint64_t identityPACFallbackCount;
     uint64_t identityPACFallbackFailures;
+    bool identityReceiveAttempted;
+    kern_return_t identityReceiveResult;
+    uint64_t firstExceptionTimeoutArmedThreadCount;
+    uint64_t firstExceptionTimeoutLiveThreadCount;
+    uint64_t firstExceptionTimeoutGuardSetThreadCount;
+    uint64_t stackArgumentCalls;
+    uint64_t stackArgumentWordsStaged;
+    uint64_t stackArgumentFailures;
+    uint64_t stackArgumentRestoreFailures;
     uint64_t stableCalls;
     uint64_t stableFailures;
     uint64_t ioFailures;
@@ -283,6 +305,15 @@ static void remote_call_pop_state(RemoteCallState *previous)
 #define g_RC_identityConverterUnavailable (remote_call_current_state()->identityConverterUnavailable)
 #define g_RC_identityPACFallbackCount (remote_call_current_state()->identityPACFallbackCount)
 #define g_RC_identityPACFallbackFailures (remote_call_current_state()->identityPACFallbackFailures)
+#define g_RC_identityReceiveAttempted (remote_call_current_state()->identityReceiveAttempted)
+#define g_RC_identityReceiveResult (remote_call_current_state()->identityReceiveResult)
+#define g_RC_firstExceptionTimeoutArmedThreadCount (remote_call_current_state()->firstExceptionTimeoutArmedThreadCount)
+#define g_RC_firstExceptionTimeoutLiveThreadCount (remote_call_current_state()->firstExceptionTimeoutLiveThreadCount)
+#define g_RC_firstExceptionTimeoutGuardSetThreadCount (remote_call_current_state()->firstExceptionTimeoutGuardSetThreadCount)
+#define g_RC_stackArgumentCalls     (remote_call_current_state()->stackArgumentCalls)
+#define g_RC_stackArgumentWordsStaged (remote_call_current_state()->stackArgumentWordsStaged)
+#define g_RC_stackArgumentFailures  (remote_call_current_state()->stackArgumentFailures)
+#define g_RC_stackArgumentRestoreFailures (remote_call_current_state()->stackArgumentRestoreFailures)
 #define g_RC_stableCalls             (remote_call_current_state()->stableCalls)
 #define g_RC_stableFailures          (remote_call_current_state()->stableFailures)
 #define g_RC_ioFailures              (remote_call_current_state()->ioFailures)
@@ -348,6 +379,226 @@ static void remote_call_note_stable_failure(const char *name, const char *reason
     remote_call_copy_cstring(g_RC_lastStableFailureReason,
                              sizeof(remote_call_current_state()->lastStableFailureReason),
                              reason);
+}
+
+typedef struct {
+    uint64_t originalSP;
+    uint64_t callSP;
+    size_t byteCount;
+    uint8_t originalBytes[
+        CND_REMOTE_CALL_MAX_STACK_ARGUMENTS * sizeof(uint64_t)];
+    bool staged;
+} CNDRemoteCallStackArgumentFrame;
+
+_Static_assert(sizeof(arm_thread_state64_internal) ==
+    sizeof(arm_thread_state64_t),
+    "RemoteCall ARM64 thread-state mirror must match the SDK layout");
+
+/* arm64e exposes SP as an opaque process-independent-data-signed field in
+ * ARM_THREAD_STATE64. Reading or assigning the mirror's raw __sp value treats
+ * those PAC bits as a userspace VM address (or resumes with an unsigned opaque
+ * field). Always cross the SDK accessor boundary in both directions. The arm64
+ * slice uses the same helpers, where they reduce to ordinary field access. */
+static uint64_t remote_call_thread_state_get_stack_pointer(
+    const arm_thread_state64_internal *state)
+{
+    if (!state) return 0;
+    arm_thread_state64_t sdkState = {0};
+    memcpy(&sdkState, state, sizeof(sdkState));
+    return (uint64_t)arm_thread_state64_get_sp(sdkState);
+}
+
+static bool remote_call_thread_state_set_stack_pointer(
+    arm_thread_state64_internal *state,
+    uint64_t stackPointer)
+{
+    if (!state || !stackPointer ||
+        (stackPointer & ~UINT64_C(0x7fffffffff)) != 0) {
+        return false;
+    }
+    arm_thread_state64_t sdkState = {0};
+    memcpy(&sdkState, state, sizeof(sdkState));
+    arm_thread_state64_set_sp(sdkState, stackPointer);
+    memcpy(state, &sdkState, sizeof(sdkState));
+
+    arm_thread_state64_t verifiedState = {0};
+    memcpy(&verifiedState, state, sizeof(verifiedState));
+    return (uint64_t)arm_thread_state64_get_sp(verifiedState) == stackPointer;
+}
+
+static bool remote_call_restore_stack_argument_bytes(
+    CNDRemoteCallStackArgumentFrame *frame)
+{
+    if (!frame || !frame->callSP || !frame->byteCount) return false;
+    bool restored = remote_write_internal(
+        frame->callSP, frame->originalBytes, frame->byteCount);
+    uint8_t verifiedBytes[
+        CND_REMOTE_CALL_MAX_STACK_ARGUMENTS * sizeof(uint64_t)] = {0};
+    return restored && remote_read_internal(
+        frame->callSP, verifiedBytes, frame->byteCount) &&
+        memcmp(frame->originalBytes, verifiedBytes, frame->byteCount) == 0;
+}
+
+static bool remote_call_validate_stack_argument_request(
+    int timeout,
+    const char *name,
+    const uint64_t *registerArguments,
+    const uint64_t *stackArguments,
+    size_t stackArgumentCount)
+{
+    const char *reason = NULL;
+    if (!registerArguments) {
+        reason = "register argument array missing";
+    } else if (stackArgumentCount > CND_REMOTE_CALL_MAX_STACK_ARGUMENTS) {
+        reason = "stack argument count exceeds shared bound";
+    } else if (stackArgumentCount > 0 && !stackArguments) {
+        reason = "stack argument array missing";
+    } else if (stackArgumentCount > 0 && timeout < 0) {
+        reason = "one-way stack argument call cannot restore frame";
+    }
+    if (!reason) return true;
+
+    if (stackArgumentCount > 0) {
+        g_RC_stackArgumentFailures++;
+    }
+    g_RC_success = false;
+    remote_call_note_stable_failure(name ?: "(stack-arg-call)", reason);
+    printf("[RemoteCall] refusing stack-argument call function=%s "
+           "count=%zu reason=%s\n",
+           name ?: "(stack-arg-call)", stackArgumentCount, reason);
+    return false;
+}
+
+static bool remote_call_stage_stack_arguments(
+    arm_thread_state64_internal *state,
+    const uint64_t *stackArguments,
+    size_t stackArgumentCount,
+    CNDRemoteCallStackArgumentFrame *frame,
+    const char *name)
+{
+    if (!frame || !state) return false;
+    memset(frame, 0, sizeof(*frame));
+    if (stackArgumentCount == 0) return true;
+
+    g_RC_stackArgumentCalls++;
+    if (!stackArguments ||
+        stackArgumentCount > CND_REMOTE_CALL_MAX_STACK_ARGUMENTS) {
+        g_RC_stackArgumentFailures++;
+        return false;
+    }
+
+    size_t argumentBytes = stackArgumentCount * sizeof(uint64_t);
+    size_t frameBytes = (argumentBytes + 15U) & ~(size_t)15U;
+    uint64_t rawSP = state->__sp;
+    uint64_t originalSP =
+        remote_call_thread_state_get_stack_pointer(state);
+    if (!originalSP || (originalSP & UINT64_C(0xf)) != 0 ||
+        (originalSP & ~UINT64_C(0x7fffffffff)) != 0 ||
+        frameBytes == 0 || frameBytes > sizeof(frame->originalBytes) ||
+        originalSP < frameBytes) {
+        printf("[RemoteCall] invalid target stack for function=%s "
+               "raw-sp=%#llx authenticated-sp=%#llx frame=%zu\n",
+               name ?: "(stack-arg-call)",
+               (unsigned long long)rawSP,
+               (unsigned long long)originalSP, frameBytes);
+        g_RC_stackArgumentFailures++;
+        return false;
+    }
+
+    frame->originalSP = originalSP;
+    frame->callSP = originalSP - frameBytes;
+    frame->byteCount = frameBytes;
+    if (!remote_read_internal(frame->callSP, frame->originalBytes,
+                              frame->byteCount)) {
+        printf("[RemoteCall] failed to snapshot target stack function=%s "
+               "sp=%#llx bytes=%zu\n",
+               name ?: "(stack-arg-call)",
+               (unsigned long long)frame->callSP,
+               frame->byteCount);
+        g_RC_ioFailures++;
+        g_RC_stackArgumentFailures++;
+        return false;
+    }
+
+    uint8_t stagedBytes[
+        CND_REMOTE_CALL_MAX_STACK_ARGUMENTS * sizeof(uint64_t)] = {0};
+    memcpy(stagedBytes, stackArguments, argumentBytes);
+    uint8_t verifiedBytes[
+        CND_REMOTE_CALL_MAX_STACK_ARGUMENTS * sizeof(uint64_t)] = {0};
+    bool writeSucceeded = remote_write_internal(
+        frame->callSP, stagedBytes, frame->byteCount);
+    bool verified = writeSucceeded && remote_read_internal(
+        frame->callSP, verifiedBytes, frame->byteCount) &&
+        memcmp(stagedBytes, verifiedBytes, frame->byteCount) == 0;
+    if (!verified) {
+        bool restored = remote_call_restore_stack_argument_bytes(frame);
+        printf("[RemoteCall] failed to stage target stack function=%s "
+               "sp=%#llx bytes=%zu restored=%s\n",
+               name ?: "(stack-arg-call)",
+               (unsigned long long)frame->callSP,
+               frame->byteCount, restored ? "yes" : "no");
+        g_RC_ioFailures++;
+        g_RC_stackArgumentFailures++;
+        if (!restored) g_RC_stackArgumentRestoreFailures++;
+        memset(frame, 0, sizeof(*frame));
+        return false;
+    }
+
+    if (!remote_call_thread_state_set_stack_pointer(state, frame->callSP)) {
+        bool bytesRestored =
+            remote_call_restore_stack_argument_bytes(frame);
+        bool spRestored = remote_call_thread_state_set_stack_pointer(
+            state, frame->originalSP);
+        printf("[RemoteCall] failed to install authenticated target stack "
+               "function=%s raw-sp=%#llx authenticated-sp=%#llx "
+               "call-sp=%#llx bytes-restored=%s sp-restored=%s\n",
+               name ?: "(stack-arg-call)",
+               (unsigned long long)rawSP,
+               (unsigned long long)frame->originalSP,
+               (unsigned long long)frame->callSP,
+               bytesRestored ? "yes" : "no",
+               spRestored ? "yes" : "no");
+        g_RC_stackArgumentFailures++;
+        if (!bytesRestored || !spRestored) {
+            g_RC_stackArgumentRestoreFailures++;
+        }
+        memset(frame, 0, sizeof(*frame));
+        return false;
+    }
+    printf("[RemoteCall] staged authenticated target stack function=%s "
+           "raw-sp=%#llx authenticated-sp=%#llx call-sp=%#llx words=%zu\n",
+           name ?: "(stack-arg-call)",
+           (unsigned long long)rawSP,
+           (unsigned long long)frame->originalSP,
+           (unsigned long long)frame->callSP, stackArgumentCount);
+    frame->staged = true;
+    g_RC_stackArgumentWordsStaged += stackArgumentCount;
+    return true;
+}
+
+static bool remote_call_restore_stack_arguments(
+    arm_thread_state64_internal *state,
+    CNDRemoteCallStackArgumentFrame *frame,
+    const char *name)
+{
+    if (!frame || !state) return false;
+    if (!frame->staged) return true;
+
+    bool bytesRestored = remote_call_restore_stack_argument_bytes(frame);
+    bool spRestored = remote_call_thread_state_set_stack_pointer(
+        state, frame->originalSP);
+    bool restored = bytesRestored && spRestored;
+    frame->staged = false;
+    if (!restored) {
+        printf("[RemoteCall] failed to restore target stack function=%s "
+               "sp=%#llx bytes=%zu\n",
+               name ?: "(stack-arg-call)",
+               (unsigned long long)frame->callSP, frame->byteCount);
+        g_RC_ioFailures++;
+        g_RC_stackArgumentFailures++;
+        g_RC_stackArgumentRestoreFailures++;
+    }
+    return restored;
 }
 
 static bool remote_call_verbose_logging(void)
@@ -1217,7 +1468,24 @@ static uint64_t do_remote_call_temp_internal(int timeout, const char *name,
     uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT] = {
+        x0, x1, x2, x3, x4, x5, x6, x7,
+    };
+    return do_remote_call_temp_with_stack_args_internal(
+        timeout, name, registerArguments, NULL, 0);
+}
+
+static uint64_t do_remote_call_temp_with_stack_args_internal(
+    int timeout, const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments, size_t stackArgumentCount)
+{
     remote_call_note_stable_call(name);
+    if (!remote_call_validate_stack_argument_request(
+            timeout, name, registerArguments, stackArguments,
+            stackArgumentCount)) {
+        return 0;
+    }
     int floorTimeout = g_RC_stableExceptionTimeoutFloorMS > 0 ? g_RC_stableExceptionTimeoutFloorMS : 10000;
     int newTimeout = (floorTimeout > timeout) ? floorTimeout : timeout;
     uint64_t pcAddr = native_strip((uint64_t)dlsym(RTLD_DEFAULT, name));
@@ -1233,30 +1501,44 @@ static uint64_t do_remote_call_temp_internal(int timeout, const char *name,
     ExceptionMessage *exc = &firstEvent.exception;
 
     arm_thread_state64_internal interruptedState = exc->threadState;
-    exc->threadState.__x[0] = x0;
-    exc->threadState.__x[1] = x1;
-    exc->threadState.__x[2] = x2;
-    exc->threadState.__x[3] = x3;
-    exc->threadState.__x[4] = x4;
-    exc->threadState.__x[5] = x5;
-    exc->threadState.__x[6] = x6;
-    exc->threadState.__x[7] = x7;
+    for (size_t i = 0; i < CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT; i++) {
+        exc->threadState.__x[i] = registerArguments[i];
+    }
+    CNDRemoteCallStackArgumentFrame stackFrame = {0};
+    if (!remote_call_stage_stack_arguments(
+            &exc->threadState, stackArguments, stackArgumentCount,
+            &stackFrame, name)) {
+        g_RC_success = false;
+        remote_call_note_stable_failure(
+            name, "original-thread stack argument staging failed");
+        (void)remote_call_reply_original_thread_exception(
+            &firstEvent, &interruptedState);
+        return 0;
+    }
     uint64_t completionTrap = g_RC_identityHandlerRetained
         ? g_RC_identityTrapAddress : FAKE_LR_TROJAN_CREATOR;
     if (!sign_state(g_RC_trojanThreadAddr, &exc->threadState, pcAddr,
                     completionTrap)) {
+        bool stackRestored = remote_call_restore_stack_arguments(
+            &exc->threadState, &stackFrame, name);
         g_RC_success = false;
         remote_call_note_stable_failure(
-            name, "original-thread target conversion failed");
+            name, stackRestored
+                ? "original-thread target conversion failed"
+                : "original-thread stack restore failed after target conversion failure");
         (void)remote_call_reply_original_thread_exception(
             &firstEvent, &interruptedState);
         return 0;
     }
     if (!remote_call_reply_original_thread_exception(
             &firstEvent, &exc->threadState)) {
+        bool stackRestored = remote_call_restore_stack_arguments(
+            &exc->threadState, &stackFrame, name);
         g_RC_success = false;
         remote_call_note_stable_failure(
-            name, "original-thread dispatch exception reply failed");
+            name, stackRestored
+                ? "original-thread dispatch exception reply failed"
+                : "original-thread stack restore failed after dispatch reply failure");
         return 0;
     }
 
@@ -1276,6 +1558,14 @@ static uint64_t do_remote_call_temp_internal(int timeout, const char *name,
     ExceptionMessage *exc2 = &secondEvent.exception;
     uint64_t retValue = exc2->threadState.__x[0];
     uint64_t completionPC = native_strip(exc2->threadState.__pc);
+    bool expectedCompletion = completionPC == completionTrap;
+    bool stackRestored = expectedCompletion
+        ? remote_call_restore_stack_arguments(
+            &exc2->threadState, &stackFrame, name)
+        : !stackFrame.staged;
+    if (!expectedCompletion && stackFrame.staged) {
+        g_RC_stackArgumentFailures++;
+    }
     if (completionPC != completionTrap) {
         printf("[RemoteCall] unexpected original-thread completion "
                "function=%s exception=%u code=(%#llx,%#llx) "
@@ -1293,6 +1583,12 @@ static uint64_t do_remote_call_temp_internal(int timeout, const char *name,
             completionPC == completionTrap
                 ? "original-thread completion reply right died"
                 : "original-thread fault reply right died");
+        return 0;
+    }
+    if (!stackRestored) {
+        g_RC_success = false;
+        remote_call_note_stable_failure(
+            name, "original-thread stack argument restoration failed");
         return 0;
     }
     if (remote_call_should_log_result(name, false))
@@ -1316,20 +1612,64 @@ uint64_t do_remote_call_stable(int timeout, const char *name,
     return res;
 }
 
+uint64_t do_remote_call_stable_with_stack_args(
+    int timeout,
+    const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments,
+    size_t stackArgumentCount)
+{
+    pthread_once(&g_universal_ipc_mutex_once, init_universal_mutex);
+    pthread_mutex_lock(&g_universal_ipc_mutex);
+    uint64_t res = do_remote_call_stable_with_stack_args_internal(
+        timeout, name, registerArguments, stackArguments, stackArgumentCount);
+    pthread_mutex_unlock(&g_universal_ipc_mutex);
+    return res;
+}
+
 static uint64_t do_remote_call_stable_internal(int timeout, const char *name,
     uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT] = {
+        x0, x1, x2, x3, x4, x5, x6, x7,
+    };
+    return do_remote_call_stable_with_stack_args_internal(
+        timeout, name, registerArguments, NULL, 0);
+}
+
+static uint64_t do_remote_call_stable_with_stack_args_internal(
+    int timeout, const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments, size_t stackArgumentCount)
+{
     if (remote_call_uses_lab_backend()) {
         remote_call_note_stable_call(name);
-        uint64_t arguments[8] = { x0, x1, x2, x3, x4, x5, x6, x7 };
+        if (stackArgumentCount > 0) g_RC_stackArgumentCalls++;
+        if (!remote_call_validate_stack_argument_request(
+                timeout, name, registerArguments, stackArguments,
+                stackArgumentCount)) {
+            return 0;
+        }
+        if (stackArgumentCount > 0) {
+            g_RC_stackArgumentFailures++;
+            g_RC_success = false;
+            remote_call_note_stable_failure(
+                name, "vPhone lab backend is eight-register-only");
+            printf("[RemoteCall] lab backend refuses stack arguments "
+                   "target=%s symbol=%s count=%zu\n",
+                   g_RC_labClient.process, name ?: "(null)",
+                   stackArgumentCount);
+            return 0;
+        }
         uint64_t value = 0;
         int floorTimeout = g_RC_stableExceptionTimeoutFloorMS > 0
             ? g_RC_stableExceptionTimeoutFloorMS : 10000;
         int effectiveTimeout = timeout < 0 ? timeout
             : (floorTimeout > timeout ? floorTimeout : timeout);
         int result = cnd_lab_remotecall_call_symbol(
-            &g_RC_labClient, effectiveTimeout, name, arguments, &value);
+            &g_RC_labClient, effectiveTimeout, name,
+            registerArguments, &value);
         if (result != 0) {
             g_RC_success = false;
             remote_call_note_stable_failure(name, strerror(result));
@@ -1343,7 +1683,9 @@ static uint64_t do_remote_call_stable_internal(int timeout, const char *name,
     }
 
     if (!g_RC_creatingExtraThread)
-        return do_remote_call_temp_internal(timeout, name, x0, x1, x2, x3, x4, x5, x6, x7);
+        return do_remote_call_temp_with_stack_args_internal(
+            timeout, name, registerArguments, stackArguments,
+            stackArgumentCount);
 
     uint64_t pcAddr = (uint64_t)dlsym(RTLD_DEFAULT, name);
     if (!pcAddr) {
@@ -1353,7 +1695,9 @@ static uint64_t do_remote_call_stable_internal(int timeout, const char *name,
         remote_call_note_stable_failure(name, "symbol lookup failed");
         return 0;
     }
-    return do_remote_call_stable_addr_internal(timeout, pcAddr, name, x0, x1, x2, x3, x4, x5, x6, x7);
+    return do_remote_call_stable_addr_with_stack_args_internal(
+        timeout, pcAddr, name, registerArguments, stackArguments,
+        stackArgumentCount);
 }
 
 uint64_t do_remote_call_stable_addr(int timeout, uint64_t pcAddr, const char *name,
@@ -1367,21 +1711,68 @@ uint64_t do_remote_call_stable_addr(int timeout, uint64_t pcAddr, const char *na
     return res;
 }
 
+uint64_t do_remote_call_stable_addr_with_stack_args(
+    int timeout,
+    uint64_t pcAddr,
+    const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments,
+    size_t stackArgumentCount)
+{
+    pthread_once(&g_universal_ipc_mutex_once, init_universal_mutex);
+    pthread_mutex_lock(&g_universal_ipc_mutex);
+    uint64_t res = do_remote_call_stable_addr_with_stack_args_internal(
+        timeout, pcAddr, name, registerArguments, stackArguments,
+        stackArgumentCount);
+    pthread_mutex_unlock(&g_universal_ipc_mutex);
+    return res;
+}
+
 static uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr, const char *name,
     uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT] = {
+        x0, x1, x2, x3, x4, x5, x6, x7,
+    };
+    return do_remote_call_stable_addr_with_stack_args_internal(
+        timeout, pcAddr, name, registerArguments, NULL, 0);
+}
+
+static uint64_t do_remote_call_stable_addr_with_stack_args_internal(
+    int timeout, uint64_t pcAddr, const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments, size_t stackArgumentCount)
+{
     remote_call_note_stable_call(name ?: "(addr-call)");
 
     if (remote_call_uses_lab_backend()) {
-        uint64_t arguments[8] = { x0, x1, x2, x3, x4, x5, x6, x7 };
+        if (stackArgumentCount > 0) g_RC_stackArgumentCalls++;
+        if (!remote_call_validate_stack_argument_request(
+                timeout, name, registerArguments, stackArguments,
+                stackArgumentCount)) {
+            return 0;
+        }
+        if (stackArgumentCount > 0) {
+            g_RC_stackArgumentFailures++;
+            g_RC_success = false;
+            remote_call_note_stable_failure(
+                name ?: "(addr-call)",
+                "vPhone lab backend is eight-register-only");
+            printf("[RemoteCall] lab backend refuses stack arguments "
+                   "target=%s address=%#llx count=%zu\n",
+                   g_RC_labClient.process,
+                   (unsigned long long)pcAddr, stackArgumentCount);
+            return 0;
+        }
         uint64_t value = 0;
         int floorTimeout = g_RC_stableExceptionTimeoutFloorMS > 0
             ? g_RC_stableExceptionTimeoutFloorMS : 10000;
         int effectiveTimeout = timeout < 0 ? timeout
             : (floorTimeout > timeout ? floorTimeout : timeout);
         int result = cnd_lab_remotecall_call_address(
-            &g_RC_labClient, effectiveTimeout, pcAddr, arguments, &value);
+            &g_RC_labClient, effectiveTimeout, pcAddr,
+            registerArguments, &value);
         if (result != 0) {
             g_RC_success = false;
             remote_call_note_stable_failure(
@@ -1396,6 +1787,12 @@ static uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr
 
     if (!g_RC_creatingExtraThread)
         return 0;
+
+    if (!remote_call_validate_stack_argument_request(
+            timeout, name, registerArguments, stackArguments,
+            stackArgumentCount)) {
+        return 0;
+    }
 
     if (!pcAddr) {
         printf("[%s:%d] NULL function pointer: %s\n", __FUNCTION__, __LINE__, name ?: "(addr-call)");
@@ -1429,30 +1826,44 @@ static uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr
                g_RC_callThreadResumeState.__flags);
     }
 
-    exc.threadState.__x[0] = x0;
-    exc.threadState.__x[1] = x1;
-    exc.threadState.__x[2] = x2;
-    exc.threadState.__x[3] = x3;
-    exc.threadState.__x[4] = x4;
-    exc.threadState.__x[5] = x5;
-    exc.threadState.__x[6] = x6;
-    exc.threadState.__x[7] = x7;
+    for (size_t i = 0; i < CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT; i++) {
+        exc.threadState.__x[i] = registerArguments[i];
+    }
+    CNDRemoteCallStackArgumentFrame stackFrame = {0};
+    if (!remote_call_stage_stack_arguments(
+            &exc.threadState, stackArguments, stackArgumentCount,
+            &stackFrame, name)) {
+        g_RC_success = false;
+        remote_call_note_stable_failure(
+            name ?: "(addr-call)",
+            "synthetic-thread stack argument staging failed");
+        (void)reply_with_state(&exc, &interruptedState);
+        return 0;
+    }
     // PAC keys are thread-scoped. Calls running on the synthetic pthread must
     // be signed with that pthread's keys, not the originally trapped worker's.
     if (!sign_state(g_RC_callThreadAddr, &exc.threadState, pcAddr,
                     FAKE_LR_TROJAN)) {
+        bool stackRestored = remote_call_restore_stack_arguments(
+            &exc.threadState, &stackFrame, name);
         g_RC_success = false;
         remote_call_note_stable_failure(
             name ?: "(addr-call)",
-            "synthetic-thread target signing failed");
+            stackRestored
+                ? "synthetic-thread target signing failed"
+                : "synthetic-thread stack restore failed after target signing failure");
         (void)reply_with_state(&exc, &interruptedState);
         return 0;
     }
     if (!reply_with_state(&exc, &exc.threadState)) {
+        bool stackRestored = remote_call_restore_stack_arguments(
+            &exc.threadState, &stackFrame, name);
         g_RC_success = false;
         remote_call_note_stable_failure(
             name ?: "(addr-call)",
-            "synthetic-thread dispatch exception reply failed");
+            stackRestored
+                ? "synthetic-thread dispatch exception reply failed"
+                : "synthetic-thread stack restore failed after dispatch reply failure");
         return 0;
     }
     // From this point until the completion exception is received, the target
@@ -1477,6 +1888,14 @@ static uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr
     g_RC_syntheticCallInFlight = false;
     uint64_t retValue = exc2.threadState.__x[0];
     uint64_t completionPC = native_strip(exc2.threadState.__pc);
+    bool expectedCompletion = completionPC == FAKE_LR_TROJAN;
+    bool stackRestored = expectedCompletion
+        ? remote_call_restore_stack_arguments(
+            &exc2.threadState, &stackFrame, name)
+        : !stackFrame.staged;
+    if (!expectedCompletion && stackFrame.staged) {
+        g_RC_stackArgumentFailures++;
+    }
     if (completionPC != FAKE_LR_TROJAN) {
         printf("[RemoteCall] unexpected synthetic completion "
                "function=%s exception=%u code=(%#llx,%#llx) "
@@ -1493,6 +1912,13 @@ static uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr
             completionPC == FAKE_LR_TROJAN
                 ? "synthetic-thread completion reply right died"
                 : "synthetic-thread fault reply right died");
+        return 0;
+    }
+    if (!stackRestored) {
+        g_RC_success = false;
+        remote_call_note_stable_failure(
+            name ?: "(addr-call)",
+            "synthetic-thread stack argument restoration failed");
         return 0;
     }
     if (remote_call_should_log_result(name, true))
@@ -1880,6 +2306,22 @@ bool remote_call_copy_debug_snapshot(RemoteCallDebugSnapshot *outSnapshot)
         g_RC_identityPACFallbackCount;
     outSnapshot->identityPACFallbackFailures =
         g_RC_identityPACFallbackFailures;
+    outSnapshot->identityReceiveAttempted =
+        g_RC_identityReceiveAttempted;
+    outSnapshot->identityReceiveResult =
+        g_RC_identityReceiveResult;
+    outSnapshot->firstExceptionTimeoutArmedThreadCount =
+        g_RC_firstExceptionTimeoutArmedThreadCount;
+    outSnapshot->firstExceptionTimeoutLiveThreadCount =
+        g_RC_firstExceptionTimeoutLiveThreadCount;
+    outSnapshot->firstExceptionTimeoutGuardSetThreadCount =
+        g_RC_firstExceptionTimeoutGuardSetThreadCount;
+    outSnapshot->stackArgumentCalls = g_RC_stackArgumentCalls;
+    outSnapshot->stackArgumentWordsStaged =
+        g_RC_stackArgumentWordsStaged;
+    outSnapshot->stackArgumentFailures = g_RC_stackArgumentFailures;
+    outSnapshot->stackArgumentRestoreFailures =
+        g_RC_stackArgumentRestoreFailures;
     for (int i = 0; i < SHMEM_CACHE_SIZE; i++) {
         if (g_RC_shmemCache[i].used) outSnapshot->shmemUsed++;
     }
@@ -2383,6 +2825,15 @@ static int init_remote_call_configured(const char* process,
     g_RC_identityConverterUnavailable = false;
     g_RC_identityPACFallbackCount = 0;
     g_RC_identityPACFallbackFailures = 0;
+    g_RC_identityReceiveAttempted = false;
+    g_RC_identityReceiveResult = KERN_SUCCESS;
+    g_RC_firstExceptionTimeoutArmedThreadCount = 0;
+    g_RC_firstExceptionTimeoutLiveThreadCount = 0;
+    g_RC_firstExceptionTimeoutGuardSetThreadCount = 0;
+    g_RC_stackArgumentCalls = 0;
+    g_RC_stackArgumentWordsStaged = 0;
+    g_RC_stackArgumentFailures = 0;
+    g_RC_stackArgumentRestoreFailures = 0;
     memset(g_RC_lastStableCall, 0, sizeof(remote_call_current_state()->lastStableCall));
     memset(g_RC_lastStableFailure, 0, sizeof(remote_call_current_state()->lastStableFailure));
     memset(g_RC_lastStableFailureReason, 0, sizeof(remote_call_current_state()->lastStableFailureReason));
@@ -2780,8 +3231,10 @@ static int init_remote_call_configured(const char* process,
              __FUNCTION__, __LINE__, firstExceptionTimeoutMS);
     BOOL firstExceptionReceived = NO;
     if (usingIdentityBootstrap) {
+        g_RC_identityReceiveAttempted = true;
         kern_return_t receiveKR = remote_call_receive_identity(
             firstExceptionPort, &identityRequest, firstExceptionTimeoutMS);
+        g_RC_identityReceiveResult = receiveKR;
         firstExceptionReceived = receiveKR == KERN_SUCCESS;
         g_RC_identityMessageValid = firstExceptionReceived &&
             remote_call_identity_request_is_valid(&identityRequest);
@@ -2812,10 +3265,17 @@ static int init_remote_call_configured(const char* process,
         (usingIdentityBootstrap && !g_RC_identityMessageValid)) {
         printf("[%s:%d] Failed to receive first exception within %dms\n",
                __FUNCTION__, __LINE__, firstExceptionTimeoutMS);
+        g_RC_firstExceptionTimeoutArmedThreadCount = g_RC_threadList.count;
         for (NSNumber *thread in g_RC_threadList) {
             uint64_t threadAddr = thread.unsignedLongLongValue;
             uint64_t liveTask = thread_get_task(threadAddr);
             uint32_t ast = kread32(threadAddr + off_thread_ast);
+            if (liveTask == g_RC_taskAddr) {
+                g_RC_firstExceptionTimeoutLiveThreadCount++;
+            }
+            if ((ast & 0x1000) != 0) {
+                g_RC_firstExceptionTimeoutGuardSetThreadCount++;
+            }
             printf("[RemoteCall] timeout armed-thread=%#llx live=%s ast=%#x guard=%s\n",
                    threadAddr,
                    liveTask == g_RC_taskAddr ? "yes" : "no",
@@ -3165,6 +3625,17 @@ int init_remote_call_original_thread_only_with_first_exception_timeout(const cha
 int init_remote_call_identity_bootstrap_original_thread_only(
     const char *process, int firstExceptionTimeoutMS)
 {
+    return
+        init_remote_call_identity_bootstrap_original_thread_only_with_provoker(
+            process, firstExceptionTimeoutMS, NULL, NULL);
+}
+
+int init_remote_call_identity_bootstrap_original_thread_only_with_provoker(
+    const char *process,
+    int firstExceptionTimeoutMS,
+    RemoteCallBootstrapProvokerFunction bootstrapProvokerFunction,
+    void *bootstrapProvokerContext)
+{
     RemoteCallState *state = remote_call_current_state();
     bool previousOriginalThreadOnly = state->originalThreadOnly;
     int previousTimeout = state->firstExceptionTimeoutMS;
@@ -3176,7 +3647,11 @@ int init_remote_call_identity_bootstrap_original_thread_only(
     /* One armed thread makes the identity message's kernel-minted right
      * unambiguous and prevents a second identity-form message from being
      * queued while the delivered thread is downgraded to state-only. */
-    int result = init_remote_call_configured(process, false, 1, nil);
+    void (^bootstrapProvoker)(void) = bootstrapProvokerFunction ? ^{
+        bootstrapProvokerFunction(bootstrapProvokerContext);
+    } : nil;
+    int result = init_remote_call_configured(
+        process, false, 1, bootstrapProvoker);
 
     state->originalThreadOnly = previousOriginalThreadOnly;
     state->firstExceptionTimeoutMS = previousTimeout;

@@ -1,0 +1,25 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef void (^CNDPhysicalBluetoothIOUserEthernetSelectorProbeCompletion)(
+    NSDictionary<NSString *, id> *report);
+
+BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsSupported(
+    NSString * _Nullable * _Nullable reasonOut);
+BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
+
+/// Exact physical iPhone17,2 / 23A341 experiment. Reuses the established
+/// one-thread bluetoothd identity RemoteCall session and its post-arm
+/// CoreBluetooth state handshake, opens IOUserEthernetResource inside the
+/// genuine entitlement-bearing target, then invokes only external-method
+/// selector 0 through the shared bounded stack-argument RemoteCall ABI.
+/// Success requires a nonzero controller cookie, a newly observed
+/// IOUserEthernetInterface registry ID with the unique probe name prefix, and
+/// verified disappearance of that exact interface after IOServiceClose.
+/// No connection export, kernel call, callback trigger, ioctl, GOT mutation,
+/// task-control route, or executable-memory operation is attempted.
+void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
+    CNDPhysicalBluetoothIOUserEthernetSelectorProbeCompletion completion);
+
+NS_ASSUME_NONNULL_END

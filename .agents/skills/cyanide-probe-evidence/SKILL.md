@@ -76,6 +76,57 @@ Before editing a RemoteCall-backed probe:
   transport; the probe must not replace or preflight it with a probe-specific
   signer or converter.
 
+### For an idle daemon, prove the first-exception trigger
+
+Apply this subsection only when the RemoteCall target is a daemon that can
+remain idle or blocked throughout the bootstrap window. It does not require a
+provoker for ordinary foreground or already-active targets whose established
+working lifecycle supplies post-arm activity.
+
+For an idle-daemon target, treat RemoteCall bootstrap preparation and
+first-exception delivery as independent gates. Finding a live target thread,
+installing its exception port, injecting `EXC_GUARD`, and observing
+`AST_GUARD` set do not establish that the thread will return through the
+kernel/user boundary during the wait.
+
+Before selecting an initializer or writing a probe for such a daemon:
+
+- State what exact post-arm event will make the selected target thread run and
+  cross the exception boundary. Do not rely on process residency, a live
+  thread, ordinary background activity, or a longer timeout as that event.
+- Inspect the selected public initializer through to
+  `init_remote_call_configured` and verify whether it actually forwards a
+  `bootstrapProvoker`. Do not infer provoker support from another initializer
+  or from RemoteCall's internal ability to accept one.
+- When the target can be idle, require a bounded, minimally mutating or
+  read-only daemon request issued only after every selected thread is armed.
+  If the request can synchronously wait on the target, queue it
+  asynchronously so the setup thread can enter the exception receive before
+  the daemon replies. Record provoker submission, completion or timeout, and
+  first-exception receipt separately.
+- For identity bootstrap, preserve the one-thread/right-identity invariant.
+  A provoker must be compatible with the exact selected thread and identity
+  message; arming more threads merely to improve wake probability is not an
+  acceptable shortcut.
+- If the required identity/target semantics need a provoker but the existing
+  public initializer hardcodes `nil` or cannot express the ordering, stop and
+  request an explicitly scoped shared-RemoteCall change. Do not add a
+  probe-local wake path, transport variant, or exception workaround.
+
+Classify `MACH_RCV_TIMED_OUT` with a still-live target thread and
+`AST_GUARD` still set as a **bootstrap-liveness failure**. It proves that
+arming occurred but consumption did not; it does not test the first remote
+call, entitlement, user-client open, selector, right transfer, or later probe
+effect. Preserve that layer in the report. Increasing the receive timeout is
+not a fix unless independent evidence shows the named post-arm event can occur
+within the new bound.
+
+When this idle-daemon subsection applies, tests and review must cover the
+chosen initializer's actual provoker plumbing, post-arm ordering,
+asynchronous receive/no-deadlock behavior when applicable, and the negative
+classification above. A source assertion that merely names a RemoteCall
+initializer is insufficient for that target.
+
 A probe task does **not** authorize additions or behavior changes in
 `RemoteCall.h`, `RemoteCall.m`, PAC helpers, or exception helpers. In
 particular, do not add a process-specific initializer, transport flag,

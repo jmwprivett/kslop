@@ -9,9 +9,13 @@
 #define RemoteCall_h
 
 #import <mach/mach.h>
+#include <stddef.h>
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>
 #endif
+
+#define CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT 8U
+#define CND_REMOTE_CALL_MAX_STACK_ARGUMENTS 8U
 
 struct VMShmem {
     uint64_t port;
@@ -76,6 +80,15 @@ typedef struct {
     bool identityConverterUnavailable;
     uint64_t identityPACFallbackCount;
     uint64_t identityPACFallbackFailures;
+    bool identityReceiveAttempted;
+    kern_return_t identityReceiveResult;
+    uint64_t firstExceptionTimeoutArmedThreadCount;
+    uint64_t firstExceptionTimeoutLiveThreadCount;
+    uint64_t firstExceptionTimeoutGuardSetThreadCount;
+    uint64_t stackArgumentCalls;
+    uint64_t stackArgumentWordsStaged;
+    uint64_t stackArgumentFailures;
+    uint64_t stackArgumentRestoreFailures;
     char lastStableCall[64];
     char lastStableFailure[64];
     char lastStableFailureReason[96];
@@ -148,8 +161,37 @@ int init_remote_call_original_thread_only_with_first_exception_timeout(const cha
  * duplicate task/thread rights after replying. */
 int init_remote_call_identity_bootstrap_original_thread_only(
     const char *process, int firstExceptionTimeoutMS);
+/* General identity-bootstrap variant for an idle target. The callback runs
+ * synchronously after the single target thread is armed and immediately
+ * before RemoteCall begins receiving the first identity exception. It must
+ * only queue bounded work and return; it must not wait for the target. */
+typedef void (*RemoteCallBootstrapProvokerFunction)(void *context);
+int init_remote_call_identity_bootstrap_original_thread_only_with_provoker(
+    const char *process,
+    int firstExceptionTimeoutMS,
+    RemoteCallBootstrapProvokerFunction bootstrapProvoker,
+    void *bootstrapProvokerContext);
 uint64_t do_remote_call_stable(int timeout, const char *name, uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7);
 uint64_t do_remote_call_stable_addr(int timeout, uint64_t pcAddr, const char *name, uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7);
+/* AAPCS64 places arguments after x0-x7 at consecutive 64-bit slots starting
+ * at the entry SP. These shared helpers snapshot, stage, verify, and restore a
+ * bounded outgoing stack frame while the selected target thread is stopped.
+ * Negative timeouts are refused when stack arguments are present because a
+ * one-way call has no completion exception at which restoration can occur.
+ * The vPhone lab protocol remains eight-register-only and fails closed. */
+uint64_t do_remote_call_stable_with_stack_args(
+    int timeout,
+    const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments,
+    size_t stackArgumentCount);
+uint64_t do_remote_call_stable_addr_with_stack_args(
+    int timeout,
+    uint64_t pcAddr,
+    const char *name,
+    const uint64_t registerArguments[CND_REMOTE_CALL_REGISTER_ARGUMENT_COUNT],
+    const uint64_t *stackArguments,
+    size_t stackArgumentCount);
 bool sign_state(uint64_t signingThread, arm_thread_state64_internal *state, uint64_t pc, uint64_t lr);
 uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifier);
 bool remote_read(uint64_t src, void *dst, uint64_t size);

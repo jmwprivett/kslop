@@ -163,9 +163,9 @@ class PhysicalKCall1ProbeTests(unittest.TestCase):
 
     def test_probe_route_constants_agree_with_the_derivation(self) -> None:
         constants = probe_constants()
-        self.assertEqual(
-            sorted(constants), sorted(ROLE_EXPECTATIONS),
-            "the probe must carry exactly the derived phone statics")
+        self.assertTrue(
+            set(ROLE_EXPECTATIONS).issubset(constants),
+            "the probe must retain every derived chosen-PC route static")
         for suffix, expected in ROLE_EXPECTATIONS.items():
             self.assertIsNotNone(
                 expected,
@@ -296,8 +296,9 @@ class PhysicalKCall1ProbeTests(unittest.TestCase):
         for pattern in ("for (uint64_t address", "for (uint64_t candidate",
                         "strtoull", "scanf"):
             self.assertNotIn(pattern, source)
-        # Every route static is a literal; nothing is computed from a scan.
-        self.assertEqual(len(probe_constants()), len(ROLE_EXPECTATIONS))
+        # Every route static is a literal; added bounded probe modes may carry
+        # additional statics without turning this into a scanner.
+        self.assertGreaterEqual(len(probe_constants()), len(ROLE_EXPECTATIONS))
 
     def test_header_declares_the_probe_api(self) -> None:
         header = HEADER.read_text()
@@ -339,7 +340,7 @@ class PhysicalKCall1ProbeTests(unittest.TestCase):
         # pin that keeps the Hail Mary / icon-redirect diagnostics retained
         # but unexposed, so the probe row must not widen that section. The
         # section's own fourth row is the read-only .34 page-wire probe.
-        self.assertRegex(settings, r"case RootSectionProbes:\s+return 17;")
+        self.assertRegex(settings, r"case RootSectionProbes:\s+return 19;")
         self.assertRegex(settings, r'case RootSectionProbes:\s+return @"Probes";')
         self.assertIn("case RootSectionActions:        return 6;", settings)
         # Gated on the probe's own support check and routed through the
@@ -355,7 +356,8 @@ class PhysicalKCall1ProbeTests(unittest.TestCase):
         # The flag is cleared and the run is over before completion fires, so
         # the report must not keep its last in-flight state on disk.
         run_once = source.index(
-            "NSDictionary<NSString *, id> *report = CNDPhysicalKCall1RunOnce();")
+            "NSDictionary<NSString *, id> *report =\n"
+            "            CNDPhysicalKCall1RunOnce(mode);")
         released = source.index(
             "__sync_lock_release(&gCNDPhysicalKCall1ProbeRunning);")
         terminal = source.index('@"state", @"finished"')

@@ -73,6 +73,8 @@
 #import "probes/CNDPhysicalSpringBoardPACProbe.h"
 #import "probes/CNDDiscordAudioModeProbe.h"
 #import "probes/CNDPhysicalEntitlementAuditProbe.h"
+#import "probes/CNDPhysicalBluetoothIOUserEthernetBrokerProbe.h"
+#import "probes/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.h"
 #import "probes/CNDPhysicalIOUserEthernetSignerProbe.h"
 #import "probes/CNDPhysicalKCall1Probe.h"
 #import "probes/CNDLabThreadCallPACBoundary.h"
@@ -21299,6 +21301,7 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
 static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
 {
     static const NSInteger rows[] = {
+        44, 43,
         17, 18,
         28, 29, 30, 31, 32,
         33, 34, 35, 36, 37,
@@ -21323,7 +21326,7 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
     }
     switch ((RootSection)section) {
         case RootSectionActions:        return 6;
-        case RootSectionProbes:         return 17;
+        case RootSectionProbes:         return 19;
         case RootSectionAbout:          return 6;
         case RootSectionWarning:        return 0;
         case RootSectionCount:          return 0;
@@ -21612,7 +21615,27 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
     UIColor *color = nil;
     NSString *detail = nil;
 
-    if (row == 0) {
+    if (row == 44) {
+        supported = device &&
+            CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsSupported(&reason);
+        running = CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning();
+        symbol = @"network.badge.shield.half.filled";
+        color = UIColor.systemOrangeColor;
+        detail = @"bluetoothd selector 0 • verifies create + close teardown • no kcall";
+        cell.textLabel.text = running
+            ? @"Bluetooth Selector Probe Running…"
+            : @"Probe bluetoothd IOUserEthernet Selector 0";
+    } else if (row == 43) {
+        supported = device &&
+            CNDPhysicalBluetoothIOUserEthernetBrokerProbeIsSupported(&reason);
+        running = CNDPhysicalBluetoothIOUserEthernetBrokerProbeIsRunning();
+        symbol = @"point.3.connected.trianglepath.dotted";
+        color = UIColor.systemBlueColor;
+        detail = @"bluetoothd target-resident open + validation • no selector or kcall";
+        cell.textLabel.text = running
+            ? @"Bluetooth Broker Probe Running…"
+            : @"Probe bluetoothd IOUserEthernet Broker";
+    } else if (row == 0) {
         supported = device && CNDPhysicalKCall1ProbeIsSupported(&reason);
         running = CNDPhysicalKCall1ProbeIsRunning();
         symbol = @"bolt.horizontal.circle.fill";
@@ -22146,6 +22169,193 @@ static void settings_run_discord_audio_mode_action(
     });
 }
 
+static void settings_run_physical_bluetooth_selector_probe_action(
+    void (^completion)(NSDictionary<NSString *, id> *report))
+{
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (!settings_try_claim_actions_lock(
+                "physical bluetoothd IOUserEthernet selector-0 probe",
+                "[BLUETOOTH_SELECTOR] Another action is already running.")) {
+            NSDictionary *report = @{
+                @"result": @"refused-action-in-progress",
+                @"evidenceClass": @"not-run",
+            };
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(report);
+                });
+            }
+            settings_post_actions_complete_async(NO,
+                @"Bluetooth selector probe blocked: another action is running.");
+            return;
+        }
+
+        log_session_begin();
+        log_user("[BLUETOOTH_SELECTOR] Acquiring or reusing the shared physical "
+            "KRW generation. The probe wakes and binds the genuine bluetoothd "
+            "task through the proved one-thread identity RemoteCall path, opens "
+            "IOUserEthernetResource there, and invokes selector 0 through the "
+            "shared bounded AAPCS64 stack-argument API. It requires a nonzero "
+            "controller cookie, one new c26-prefixed interface registry ID, and "
+            "verified removal after IOServiceClose. No connection export, callback, "
+            "ioctl, GOT mutation, kcall, provider, task-control, or RX operation runs.\n");
+        if (!settings_ensure_krw_for_probe()) {
+            log_user("[BLUETOOTH_SELECTOR] Shared KRW acquisition or validation failed.\n");
+            log_session_end();
+            settings_release_actions_lock();
+            NSDictionary *report = @{
+                @"result": @"refused-krw-not-ready",
+                @"evidenceClass": @"not-run",
+                @"krwLifecyclePolicy": @"shared-tweak-lifecycle",
+            };
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(report);
+                });
+            }
+            settings_post_actions_complete_async(NO,
+                @"Bluetooth selector probe could not acquire validated KRW.");
+            return;
+        }
+
+        CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
+            ^(NSDictionary<NSString *, id> *report) {
+                NSString *result = [report[@"result"]
+                    isKindOfClass:NSString.class]
+                    ? report[@"result"] : @"unknown-result";
+                BOOL success = [report[
+                    @"bluetoothIOUserEthernetSelectorZeroLifecycleProved"]
+                    boolValue];
+                NSString *failureStage = [report[@"failureStage"]
+                    isKindOfClass:NSString.class]
+                    ? report[@"failureStage"] : @"unknown";
+                log_user("[BLUETOOTH_SELECTOR] result=%s failure-stage=%s "
+                    "target-pid=%lld selector=%lld cookie=%s interface=%s/%s "
+                    "stack-calls=%lld stack-words=%lld stack-failures=%lld "
+                    "removed=%s cleanup=%s kcall=no report=%s\n",
+                    result.UTF8String ?: "unknown-result",
+                    failureStage.UTF8String ?: "unknown",
+                    [report[@"markerPID"] longLongValue],
+                    [report[@"selectorResult"] longLongValue],
+                    [report[@"controllerCookie"] UTF8String] ?: "not-reached",
+                    [report[@"createdInterfaceBSDName"] UTF8String] ?: "not-reached",
+                    [report[@"createdInterfaceRegistryID"] UTF8String] ?: "not-reached",
+                    [report[@"stackArgumentCalls"] longLongValue],
+                    [report[@"stackArgumentWordsStaged"] longLongValue],
+                    [report[@"stackArgumentFailures"] longLongValue],
+                    [report[@"createdInterfaceRemoved"] boolValue]
+                        ? "yes" : "no",
+                    [report[@"cleanupComplete"] boolValue] ? "yes" : "no",
+                    [report[@"reportPath"] UTF8String] ?: "unavailable");
+                log_session_end();
+                settings_release_actions_lock();
+                settings_notify_remote_call_state_changed();
+                if (completion) completion(report);
+                settings_post_actions_complete_async(success,
+                    success
+                        ? @"bluetoothd IOUserEthernet selector-0 create/teardown lifecycle passed."
+                        : [NSString stringWithFormat:
+                            @"Bluetooth selector probe finished: %@.", result]);
+            });
+    });
+}
+
+static void settings_run_physical_bluetooth_broker_probe_action(
+    void (^completion)(NSDictionary<NSString *, id> *report))
+{
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (!settings_try_claim_actions_lock(
+                "physical bluetoothd IOUserEthernet broker probe",
+                "[BLUETOOTH_BROKER] Another action is already running.")) {
+            NSDictionary *report = @{
+                @"result": @"refused-action-in-progress",
+                @"evidenceClass": @"not-run",
+            };
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(report);
+                });
+            }
+            settings_post_actions_complete_async(NO,
+                @"Bluetooth broker probe blocked: another action is running.");
+            return;
+        }
+
+        log_session_begin();
+        log_user("[BLUETOOTH_BROKER] Acquiring or reusing the shared physical "
+            "KRW generation. The probe uses the established identity RemoteCall "
+            "transport with one permission-gated, post-arm CoreBluetooth state "
+            "handshake, then asks the "
+            "genuine bluetoothd task to open one "
+            "IOUserEthernetResource connection, keeps it target-resident, "
+            "validates its service class and registry ID there, and closes "
+            "every target-owned right. No connection export, "
+            "scan, peripheral connection, pairing, radio toggle, external-method "
+            "selector, kcall, provider, or RX operation runs. A first permission "
+            "prompt run stops before RemoteCall and must be rerun.\n");
+        if (!settings_ensure_krw_for_probe()) {
+            log_user("[BLUETOOTH_BROKER] Shared KRW acquisition or validation failed.\n");
+            log_session_end();
+            settings_release_actions_lock();
+            NSDictionary *report = @{
+                @"result": @"refused-krw-not-ready",
+                @"evidenceClass": @"not-run",
+                @"krwLifecyclePolicy": @"shared-tweak-lifecycle",
+            };
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(report);
+                });
+            }
+            settings_post_actions_complete_async(NO,
+                @"Bluetooth broker probe could not acquire validated KRW.");
+            return;
+        }
+
+        CNDPhysicalBluetoothIOUserEthernetBrokerProbeRun(
+            ^(NSDictionary<NSString *, id> *report) {
+                NSString *result = [report[@"result"]
+                    isKindOfClass:NSString.class]
+                    ? report[@"result"] : @"unknown-result";
+                BOOL success = [report[
+                    @"bluetoothIOUserEthernetTargetResidentBrokerProved"]
+                    boolValue];
+                NSString *targetPID = report[@"markerPID"]
+                    ? [report[@"markerPID"] stringValue] : @"not-reached";
+                NSString *remoteOpen = report[@"remoteOpenResult"]
+                    ? [report[@"remoteOpenResult"] stringValue]
+                    : @"not-reached";
+                NSString *targetService = report[@"targetConnectionValidated"]
+                    ? ([report[@"targetConnectionValidated"] boolValue]
+                        ? @"yes" : @"no") : @"not-reached";
+                NSString *failureStage = [report[@"failureStage"]
+                    isKindOfClass:NSString.class]
+                    ? report[@"failureStage"] : @"unknown";
+                log_user("[BLUETOOTH_BROKER] result=%s failure-stage=%s "
+                    "target-pid=%s remote-open=%s target-service=%s "
+                    "exported=no cleanup=%s kcall=no selector=no "
+                    "report=%s\n",
+                    result.UTF8String ?: "unknown-result",
+                    failureStage.UTF8String ?: "unknown",
+                    targetPID.UTF8String ?: "not-reached",
+                    remoteOpen.UTF8String ?: "not-reached",
+                    targetService.UTF8String ?: "not-reached",
+                    [report[@"cleanupComplete"] boolValue]
+                        ? "yes" : "no",
+                    [report[@"reportPath"] UTF8String] ?: "unavailable");
+                log_session_end();
+                settings_release_actions_lock();
+                settings_notify_remote_call_state_changed();
+                if (completion) completion(report);
+                settings_post_actions_complete_async(success,
+                    success
+                        ? @"bluetoothd target-resident IOUserEthernet validation passed and cleaned up."
+                        : [NSString stringWithFormat:
+                            @"Bluetooth broker probe finished: %@.", result]);
+            });
+    });
+}
+
 - (void)runProbeRow:(NSInteger)row
 {
     BOOL device = settings_device_supported();
@@ -22156,6 +22366,26 @@ static void settings_run_discord_audio_mode_action(
     NSString *confirmMessage = nil;
     NSString *runTitle = nil;
     switch (row) {
+        case 44:
+            supported = device &&
+                CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsSupported(
+                    &reason);
+            running =
+                CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning();
+            confirmTitle = @"Probe bluetoothd IOUserEthernet Selector 0?";
+            confirmMessage = @"Exact physical iPhone17,2 / 23A341 lifecycle experiment. It reuses the shared KRW owner and the proved one-thread bluetoothd identity RemoteCall transport with the same permission-gated, post-arm CoreBluetooth state handshake. Inside the genuine entitlement-bearing bluetoothd task it opens IOUserEthernetResource and calls external-method selector 0 using the shared AAPCS64 stack-argument API. A pass requires KERN_SUCCESS, a nonzero controller cookie, one newly observed c26-prefixed IOUserEthernetInterface registry ID and BSD name, then disappearance of that exact interface after closing the target connection. It does not export the connection, invoke a callback or ioctl, mutate a GOT or kernel field, use kcall/kcall1 or a provider, control a task through a forged right, or create executable memory.";
+            runTitle = @"Run Selector Probe";
+            break;
+        case 43:
+            supported = device &&
+                CNDPhysicalBluetoothIOUserEthernetBrokerProbeIsSupported(
+                    &reason);
+            running =
+                CNDPhysicalBluetoothIOUserEthernetBrokerProbeIsRunning();
+            confirmTitle = @"Probe bluetoothd IOUserEthernet Broker?";
+            confirmMessage = @"Exact physical iPhone17,2 / 23A341 boundary probe. It reuses the shared KRW lifecycle and established one-thread identity RemoteCall transport. Bluetooth permission is required; if iOS presents the permission prompt, that run stops before RemoteCall and you must run the probe again. On an authorized run, after the thread is armed it creates one CoreBluetooth manager on a private queue and waits only for the required state callback so an idle bluetoothd has a real framework request to service. It performs no scan, peripheral connection, pairing, or radio toggle. The probe then asks the genuine entitlement-bearing task to open one IOUserEthernetResource user client, keeps the connection inside bluetoothd, and validates its service class and registry ID there before closing every target-owned right. It does not require task-control IPC-space access or export the connection to Cyanide. It invokes no external-method selector, kernel call, kcall1 path, provider, or executable-memory operation.";
+            runTitle = @"Run Broker Probe";
+            break;
         case 0:
             supported = device && CNDPhysicalKCall1ProbeIsSupported(&reason);
             running = CNDPhysicalKCall1ProbeIsRunning();
@@ -22574,7 +22804,19 @@ static void settings_run_discord_audio_mode_action(
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [strongSelf presentActivityLogWithCompletion:^{
-            if (row == 17 || row == 18) {
+            if (row == 44) {
+                settings_run_physical_bluetooth_selector_probe_action(
+                    ^(NSDictionary<NSString *, id> *report) {
+                        (void)report;
+                        [strongSelf reloadProbeRows];
+                    });
+            } else if (row == 43) {
+                settings_run_physical_bluetooth_broker_probe_action(
+                    ^(NSDictionary<NSString *, id> *report) {
+                        (void)report;
+                        [strongSelf reloadProbeRows];
+                    });
+            } else if (row == 17 || row == 18) {
                 settings_run_discord_audio_mode_action(
                     row == 18,
                     ^(NSDictionary<NSString *, id> *report) {
