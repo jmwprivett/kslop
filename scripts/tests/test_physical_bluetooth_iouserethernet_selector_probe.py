@@ -41,7 +41,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
         )
-        self.assertIn('@"schemaVersion": @9', self.selector)
+        self.assertIn('@"schemaVersion": @10', self.selector)
 
     def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
         action_start = self.settings.index(
@@ -167,24 +167,29 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertNotIn("task_get_ipc_port_kobject(", self.selector)
         self.assertNotIn("kexploit_krw_ready()", self.selector)
 
-    def test_schema_nine_keeps_paired_target_side_stock_callback_discriminator(self) -> None:
+    def test_schema_ten_uses_the_index_native_stock_callback_discriminator(self) -> None:
         self.assertIn("CNDPhysicalBluetoothSelectorConsumeStockCallback(", self.selector)
         self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "__error"', self.selector)
         self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "socket"', self.selector)
-        self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "ioctl"', self.selector)
+        self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "setsockopt"', self.selector)
         self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "close"', self.selector)
-        self.assertIn("SIOCGIFFLAGS", self.selector)
+        self.assertIn("MCAST_JOIN_GROUP", self.selector)
+        self.assertIn("MCAST_LEAVE_GROUP", self.selector)
+        self.assertIn("IPPROTO_IP", self.selector)
         self.assertIn("IFF_MULTICAST", self.selector)
-        self.assertIn("SIOCADDMULTI", self.selector)
-        self.assertIn("SIOCDELMULTI", self.selector)
+        self.assertIn("EAFNOSUPPORT", self.selector)
+        self.assertIn("EINVAL", self.selector)
         self.assertIn("EADDRNOTAVAIL", self.selector)
-        self.assertIn("ENOENT", self.selector)
         self.assertIn("callbackConsumptionOneBitDifferentialExact", self.selector)
-        self.assertIn("callbackConsumptionUnicastBranchExact", self.selector)
-        self.assertIn("callbackConsumptionMulticastBranchExact", self.selector)
+        self.assertIn("callbackConsumptionIndexControlBranchExact", self.selector)
+        self.assertIn(
+            "callbackConsumptionIndexNativeCallbackResultExact", self.selector
+        )
         self.assertIn("callbackConsumptionMembershipCleanupComplete", self.selector)
         self.assertIn("callbackConsumptionPostObservation", self.selector)
         self.assertIn("callbackConsumptionCheckMultiRawStable", self.selector)
+        self.assertIn("callbackConsumptionNameBasedIoctlAttempted", self.selector)
+        self.assertIn("callbackConsumptionPFInetBucketEmptyBefore", self.selector)
         self.assertIn(
             "bluetoothIOUserEthernetSelectorZeroStockCallbackConsumptionLifecycleProved",
             self.selector,
@@ -195,49 +200,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         )
         self.assertNotIn("kexploit_krw_write_checked", self.selector)
 
-    def test_schema_nine_waits_only_for_bsd_attachment_enxio(self) -> None:
-        helper_start = self.selector.index(
-            "static BOOL CNDPhysicalBluetoothSelectorWaitForBSDInterface("
-        )
-        helper_end = self.selector.index(
-            "static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(",
-            helper_start,
-        )
-        helper = self.selector[helper_start:helper_end]
-        self.assertIn("CND_BT_SELECTOR_BSD_READY_POLLS 40U", self.selector)
-        self.assertIn("CND_BT_SELECTOR_BSD_READY_POLL_US 50000U", self.selector)
-        ioctl = helper.index("CNDPhysicalBluetoothSelectorRemoteIoctl(")
-        retry_gate = helper.index(
-            "finalResult == -1 &&\n            finalErrno == ENXIO", ioctl
-        )
-        delay = helper.index("usleep(CND_BT_SELECTOR_BSD_READY_POLL_US)")
-        self.assertLess(ioctl, retry_gate)
-        self.assertLess(retry_gate, delay)
-        self.assertIn("if (!retryScheduled) break;", helper)
-        self.assertIn("callbackConsumptionBSDReadinessAttempts", helper)
-        self.assertIn("callbackConsumptionBSDReadinessObservations", helper)
-        self.assertIn("callbackConsumptionBSDReadinessReached", helper)
-        self.assertIn("callbackConsumptionBSDReadinessBounded", helper)
-        self.assertIn(
-            "callbackConsumptionBSDReadinessRequestRewrittenEveryAttempt",
-            helper,
-        )
-        self.assertIn(
-            "callbackConsumptionBSDReadinessRequestReadbackExactEveryAttempt",
-            helper,
-        )
-        self.assertIn(
-            "callbackConsumptionBSDReadinessEveryIoctlReadbackGated",
-            helper,
-        )
-        self.assertIn("callbackConsumptionIfnetLookupJoinExact", helper)
-        self.assertIn(
-            "callbackConsumptionBSDReadinessOnlyENXIORetried", helper
-        )
-        self.assertIn(
-            "CNDPhysicalBluetoothSelectorCaptureLifecycleSample(", helper
-        )
-        self.assertIn('stringWithFormat:\n            @"bsd-readiness-attempt-%02u"', helper)
+    def test_schema_ten_withdraws_name_poll_and_requires_parser_mismatch(self) -> None:
         consumption = self.selector[
             self.selector.index(
                 "static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback("
@@ -246,13 +209,18 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
                 "static BOOL CNDPhysicalBluetoothSelectorAuthorizationGate("
             )
         ]
-        self.assertIn("BOOL bsdReadinessExact = flagsBeforeRead", consumption)
-        self.assertIn(
-            "socketOpened && bsdReadinessExact && multicastFlagBefore",
-            consumption,
-        )
+        active = consumption[:consumption.index("#if 0")]
+        self.assertIn("CNDPhysicalBluetoothSelectorParseIfunitName", self.selector)
+        self.assertIn("ifunitParserAmbiguous", self.selector)
+        self.assertIn("nameBasedIfreqAddressable", self.selector)
+        self.assertIn("parserAmbiguous &&", active)
+        self.assertIn("!nameBasedAddressable", active)
+        self.assertIn("pfInetBucketEmptyBefore", active)
+        self.assertNotIn("CNDPhysicalBluetoothSelectorWaitForBSDInterface(", active)
+        self.assertNotIn("SIOCGIFFLAGS", active)
+        self.assertNotIn("SIOCADDMULTI", active)
 
-    def test_readiness_precedes_trigger_and_post_trigger_flags_are_not_retried(self) -> None:
+    def test_index_identity_and_control_precede_the_callback_trigger(self) -> None:
         consumption_start = self.selector.index(
             "static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback("
         )
@@ -261,29 +229,19 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
             consumption_start,
         )
         consumption = self.selector[consumption_start:consumption_end]
-        readiness = consumption.index(
-            "CNDPhysicalBluetoothSelectorWaitForBSDInterface("
-        )
-        trigger = consumption.index(
-            'report[@"callbackTriggerAttempted"] = @YES', readiness
-        )
-        post_flags = consumption.index(
-            '@"callbackConsumptionFlagsAfter"', trigger
-        )
-        self.assertLess(readiness, trigger)
-        self.assertLess(trigger, post_flags)
-        self.assertIn(
-            "BOOL flagsReset = unicastAddAttempted && socketOpened",
-            consumption,
-        )
-        self.assertEqual(
-            consumption.count(
-                "CNDPhysicalBluetoothSelectorWaitForBSDInterface("
-            ),
-            1,
-        )
+        active = consumption[:consumption.index("#if 0")]
+        pre_join = active.index('@"before-index-native-trigger"')
+        control = active.index("callbackConsumptionIndexControlBranchExact")
+        trigger = active.index("callbackTriggerAttempted", control)
+        multicast = active.index("MCAST_JOIN_GROUP", trigger)
+        post_join = active.index('@"after-index-native-trigger"', multicast)
+        self.assertLess(pre_join, control)
+        self.assertLess(control, trigger)
+        self.assertLess(trigger, multicast)
+        self.assertLess(multicast, post_join)
+        self.assertIn("callbackConsumptionIndexIdentityStable", active)
 
-    def test_schema_nine_has_exact_read_only_lifecycle_chain(self) -> None:
+    def test_schema_ten_has_exact_read_only_lifecycle_chain(self) -> None:
         self.assertIn(
             "CNDPhysicalBluetoothSelectorIOServiceStateOffset = 0x48",
             self.selector,
@@ -320,11 +278,13 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn('sample[@"ifnetReady"]', self.selector)
         self.assertIn('@"post-selector"', self.selector)
         self.assertIn('@"post-interface-observation"', self.selector)
+        self.assertIn('@"pre-index-native-trigger"', self.selector)
+        self.assertIn('@"post-index-native-trigger"', self.selector)
         self.assertIn('@"pre-connection-close"', self.selector)
         self.assertIn('sample[@"readOnly"] = @YES', self.selector)
         self.assertNotIn("kexploit_krw_write_checked", self.selector)
 
-    def test_schema_nine_joins_ifnet_identity_to_the_bounded_head_walk(self) -> None:
+    def test_schema_ten_joins_ifnet_identity_parser_and_protocol_bucket(self) -> None:
         self.assertIn(
             "CNDPhysicalBluetoothSelectorIfnetNameOffset = 0x18",
             self.selector,
@@ -346,6 +306,10 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
             self.selector,
         )
         self.assertIn(
+            "CNDPhysicalBluetoothSelectorIfnetFlagsOffset = 0xbe",
+            self.selector,
+        )
+        self.assertIn(
             "CNDPhysicalBluetoothSelectorStaticIfnetHead",
             self.selector,
         )
@@ -355,28 +319,37 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn('result[@"ifnetListAtomicSnapshot"] = @NO', self.selector)
         self.assertIn("ifXNameMatchesExpectedBSDName", self.selector)
         self.assertIn("ifNameUnitMatchesExpectedBSDName", self.selector)
+        self.assertIn("ifunitParsedStem", self.selector)
+        self.assertIn("ifunitParsedUnit", self.selector)
+        self.assertIn("ifunitParserAmbiguous", self.selector)
+        self.assertIn("pfInetProtocolBucketEmpty", self.selector)
 
-    def test_every_remote_ioctl_rewrites_and_reads_back_the_exact_ifreq(self) -> None:
+    def test_every_remote_setsockopt_rewrites_and_reads_back_the_request(self) -> None:
         helper_start = self.selector.index(
-            "static BOOL CNDPhysicalBluetoothSelectorRemoteIoctl("
+            "static BOOL CNDPhysicalBluetoothSelectorRemoteSetSockOpt("
         )
         helper_end = self.selector.index(
-            "static BOOL CNDPhysicalBluetoothSelectorWaitForBSDInterface(",
+            "static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(",
             helper_start,
         )
         helper = self.selector[helper_start:helper_end]
         rewrite = helper.index("remote_write(\n        requestAddress, pristineRequest")
         readback = helper.index("remote_read(\n        requestAddress", rewrite)
         exact = helper.index("requestBytesExact", readback)
-        gate = helper.index("if (!requestValidationPassed)", exact)
-        call = helper.index('do_remote_call_stable(\n        CND_BT_BROKER_CALL_TIMEOUT_MS, "ioctl"', gate)
+        gate = helper.index(
+            "if (!requestWritten || !requestRead || !requestBytesExact)", exact
+        )
+        call = helper.index(
+            'do_remote_call_stable(\n        CND_BT_BROKER_CALL_TIMEOUT_MS, "setsockopt"',
+            gate,
+        )
         self.assertLess(rewrite, readback)
         self.assertLess(readback, exact)
         self.assertLess(exact, gate)
         self.assertLess(gate, call)
-        self.assertIn("RequestReadbackName", helper)
         self.assertIn("RequestReadbackHex", helper)
         self.assertIn("RequestValidationPassed", helper)
+        self.assertIn("RequestLength", helper)
 
     def test_lifecycle_transition_requires_prior_attached_sample(self) -> None:
         summary_start = self.selector.index(
@@ -445,11 +418,12 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn('@"externalMethodSelectorInvoked": @NO', baseline)
         self.assertNotIn("do_remote_call_stable_with_stack_args(", baseline)
 
-    def test_documentation_keeps_schema_nine_implemented_separate_from_physical_proof(self) -> None:
+    def test_documentation_keeps_schema_ten_implemented_separate_from_physical_proof(self) -> None:
         self.assertIn("schema-5 selector lifecycle", self.doc)
         self.assertIn("schema-3 physical run passed that preflight", self.doc)
         self.assertIn("Schema 8", self.doc)
         self.assertIn("Schema 9", self.doc)
+        self.assertIn("Schema 10", self.doc)
         self.assertIn("schema-6 physical-negative", self.doc)
         self.assertIn("ENXIO", self.doc)
         self.assertIn("implemented", self.doc)

@@ -1,14 +1,14 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
 Status: **the schema-5 selector lifecycle and checked read-only stock
-`if_check_multi` observation are physical-proved; schemas 6–8 are
-physical-negative before callback consumption because all bounded
-`SIOCGIFFLAGS` lookups returned `ENXIO`; schema 8 physically proved that the
-exact backing ifnet remained `IFRF_ATTACHED | IFRF_READY` throughout that
-failure and observed no inactive/detaching transition; Schema 9 implements
-the exact request-byte/name and ifnet-name/unit/head-membership join needed to
-resolve that contradiction; its signed arm64/arm64e build passes, but it is not
-physically proved**.
+`if_check_multi` observation are physical-proved; schemas 6–9 are
+physical-negative before callback consumption. Schema 9 proved that the
+request bytes, live ifnet identity, unique list membership, and attached+ready
+lifecycle were all exact, then exposed the structural cause: `ifunit_extract()`
+parses the delimiter-free name `c268` as stem `c`, unit 268 rather than its
+actual stem `c26`, unit 8. Schema 10 withdraws that impossible name-based route
+and implements a bounded exact-ifindex `MCAST_JOIN_GROUP` callback gate. Its
+signed arm64/arm64e build passes, but schema 10 is not physically proved**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -138,32 +138,28 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
    observation, after every readiness ioctl, after callback consumption, and
    immediately before connection close. Every sample is checked-read-only;
 12. reads the backing ifnet's pinned `if_name` pointer at `+0x18`, `if_xname`
-   pointer at `+0x20`, index at `+0xb8`, and unit at `+0xba`; requires both
-   `if_xname` and the reconstructed `if_name + if_unit` to equal the exact
-   registry BSD name; and traverses the pinned `ifnet_head` first pointer at
-   static `0xfffffff00b288800` through `if_link.tqe_next` at `+0x38`. The
-   traversal is read-only, cycle-checked, capped at 256 entries, and records
-   whether the exact backing ifnet occurs once and the walk terminates at
-   null. It does not hold `dlil_ifnet_lock`, so each completed walk proves the
-   checked read sequence rather than an atomic list snapshot. Pre/post joins
-   plus the independent lifecycle samples bound that ambiguity. It samples
-   this lookup join immediately before and after the BSD readiness window;
-13. creates one datagram socket inside the already-bound `bluetoothd` thread,
-   resolves that thread's TLS `errno`, then polls `SIOCGIFFLAGS` at 50 ms for
-   at most 40 attempts while and only while the exact BSD name returns
-   `ENXIO`. Before every ioctl—not only readiness—it rewrites the complete
-   pristine `ifreq`, remotely reads the whole structure back, requires exact
-   byte equality, a terminated name, and exact name equality, and only then
-   dispatches the call. It stops on any other error, failed request validation,
-   or unhealthy RemoteCall transport, records every result, and requires
-   `IFF_MULTICAST` once the BSD interface is attached. It then
-   submits two otherwise identical `AF_UNSPEC`
-   `SIOCADDMULTI` requests: the unique unicast-form address must fail with
-   `EADDRNOTAVAIL`, while changing only the Ethernet multicast bit must make
-   the request succeed. It removes the accepted membership, requires a second
-   removal to fail with `ENOENT`, confirms the unicast request left no
-   membership, rechecks unchanged interface flags, ifnet, raw authenticated
-   callback, and stripped target, then closes the socket; and
+   pointer at `+0x20`, index at `+0xb8`, unit at `+0xba`, flags at `+0xbe`,
+   protocol-hash count at `+0x238`, and protocol-hash pointer at `+0x240`.
+   It requires exact name/xname/unit reconstruction, one exact occurrence in a
+   bounded cycle-checked traversal from pinned `ifnet_head`, a nonzero stable
+   ifindex, `IFF_MULTICAST`, and an empty PF_INET protocol bucket before and
+   after the trigger. It also mirrors XNU's trailing-decimal `ifunit_extract()`
+   parser and requires the physically observed ambiguity: the registry/xname
+   cannot address the exact live stem/unit through a name-based `ifreq`;
+13. creates one AF_INET datagram socket inside the already-bound `bluetoothd`
+   thread and resolves that thread's TLS `errno`. It prepares two complete
+   `group_req` structures with the exact ifindex and addresses differing by
+   only the IPv4 multicast-class high bit. Before every `setsockopt`, it writes
+   the pristine complete request into target scratch, remotely reads it back,
+   and requires exact byte equality. The non-multicast
+   `MCAST_JOIN_GROUP` control must return `-1/EINVAL`; only then may the valid
+   multicast request run, and it must return `-1/EAFNOSUPPORT`. With the PF_INET
+   protocol bucket proved empty, that result is attributed to the still-exact
+   stock `ether_check_multi` path rather than a protocol resolver. A bounded
+   `MCAST_LEAVE_GROUP` check must end at `-1/EADDRNOTAVAIL`, proving no
+   membership remains. The probe then rechecks exact ifindex, list membership,
+   flags, empty PF_INET bucket, ifnet, raw authenticated callback, and stripped
+   target before closing the socket; and
 14. releases the connection service, closes the connection, polls until the
    exact created registry ID and every new `c26*` candidate disappear, releases
    the matching service, unmaps scratch, and destroys RemoteCall.
@@ -171,7 +167,7 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
 It performs no kernel write, connection export, callback-field or GOT mutation,
 label borrow, `kcall1`, kernel call, provider operation, forged task right,
 dylib injection, or executable-memory operation. Its only callback trigger is
-the paired stock network ioctl above. It does not call or depend on
+the paired stock index-native socket operation above. It does not call or depend on
 `CNDPhysicalKCall1Probe`; that unfinished probe remains unsuccessful and
 unusable.
 
@@ -182,10 +178,11 @@ The runtime report is
 result must be
 `physical-bluetooth-iouserethernet-selector-zero-stock-callback-consumption-lifecycle-proved`
 and requires exact creation identity, the read-only stock callback observation,
-the paired one-bit `EADDRNOTAVAIL`/success differential, exact membership
-cleanup with `ENOENT`, unchanged post-trigger ifnet/callback identity, target
-socket and local-service release, exact interface removal, and every cleanup
-gate in the same run.
+exact pre/post index/list/parser/flags/protocol-bucket gates, complete remote
+request readbacks, the paired one-bit `EINVAL`/`EAFNOSUPPORT` differential,
+membership absence with `EADDRNOTAVAIL`, unchanged post-trigger ifnet/callback
+identity, target socket and local-service release, exact interface removal, and
+every cleanup gate in the same run.
 
 A complete pass may establish only:
 
@@ -195,22 +192,21 @@ A complete pass may establish only:
 > by a new registry ID equal to that cookie and the unique BSD prefix, accepted
 > the per-run MAC when the property was observable, exposed a PAC-encoded
 > `if_check_multi` field whose stripped target was the pinned stock
-> `ether_check_multi` BTI entry, exhibited that stock function's exact
-> input-dependent unicast rejection and multicast acceptance through the
-> already-bound target, retained the same callback afterward, cleaned the
-> added membership, and removed the interface after its owning connection
-> closed.
+> `ether_check_multi` BTI entry, used the exact ifindex to bypass an ambiguous
+> name parser, and—with the PF_INET protocol bucket empty—exhibited that stock
+> function's exact `EAFNOSUPPORT` result only for the valid multicast member of
+> a one-bit `EINVAL`/`EAFNOSUPPORT` pair. It retained the same callback and
+> index afterward, proved membership absent, and removed the interface after
+> its owning connection closed.
 
-A complete schema-9 pass additionally requires the exact pre/post lookup joins
-and a pristine remote request readback before every ioctl. It may establish
-only the observed chronological lifecycle and lookup states and, if the paired
-trigger is reached, input-dependent consumption of the already observed stock
-callback. It does not establish a signer oracle,
+A complete schema-10 pass may establish only the observed chronological
+lifecycle and lookup states plus one bounded input-dependent consumption of
+the already observed stock callback. It does not establish a signer oracle,
 callback mutation, chosen-PC or chosen-register execution, `kcall1`, general
 kcall, RX admission, code-signing bypass, PAC bypass, SPTM control,
 persistence, or an automated theming repair mechanism. The schema-4 lifecycle
 and schema-5 stock-callback observation remain physical-proved independently;
-schema 8 is a retained physical-negative lifecycle result, while schema 9
+Schema 8 and schema 9 are retained physical-negative results, while schema 10
 remains implemented/built until a complete fresh device report passes.
 
 ## Retained physical runs
@@ -354,101 +350,64 @@ network state remained active. Every exact ifnet sample read
 `IFRF_DETACHING` nor a cleared attached bit. The summary therefore reported
 `no-transition-observed`. Cleanup was complete.
 
-That run disproves the earlier schema-7 interpretation that the ifnet had been
-removed from `ifnet_head` before the ioctl window. It does not by itself prove
-list membership: schema 8 read the reference flags, not the list. Under XNU's
-`ifioctl_ifreq`, `SIOCGIFFLAGS` reaches `ENXIO` here when `ifunit(ifr_name)`
-returns null. The remaining live alternatives are therefore concrete and
-small: the target's actual pre-call `ifreq.ifr_name` bytes differ, the backing
-ifnet's live `if_xname`/prefix/unit differ from the registry identity, or the
-assumed list/layout interpretation is wrong. Schema 9 measures all three
-directly.
+That run disproved the earlier schema-7 interpretation that the ifnet had been
+removed before the ioctl window. Schema 9 then measured every remaining
+name-lookup prerequisite directly.
 
-Static analysis of the pinned 23A341 IOUserEthernet image (SHA-256
-`02d418dbbe12c2fb066408f13de31a3f5d40947b117e90f523aa687d622addcd`)
-and IONetworkingFamily image (SHA-256
-`d5494d144e8562c46a691182f5a01c595d1ca4c4bbe5d7ead9c4a352e25d3f2a`)
-removes the earlier internal-name ambiguity. In Zword's inferred pseudocode,
-the exact IONetworkStack path at `0xfffffff00a6ee214` formats `BSD Name` as
-`%s%u` from the interface's virtual name-prefix and unit accessors immediately
-before calling that same interface's `attachToDataLinkLayer` slot.
-`IOUserEthernetInterface::getNamePrefix` at `0xfffffff00ac7dd38` returns the
-controller's validated `NamePrefix`. The base unit assignment at
-`0xfffffff00a6e8dd4` stores `IOInterfaceUnit` into the same expansion field
-read by `getUnitNumber` at `0xfffffff00a6e8d98`, and base `initIfnetParams` at
-`0xfffffff00a6e6a6c` passes that exact prefix and unit to
-`ifnet_allocate_extended`. Static control flow therefore predicts the registry
-and backing-ifnet names are the same; schema 9 reads the live fields instead
-of promoting that prediction to runtime proof.
+The schema-9 physical-negative report and log are retained at
+`/tmp/cyanide-schema9-error.qVuC8r/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
+and `/tmp/cyanide-schema9-error.qVuC8r/chain-20261209-234005.log` (SHA-256
+`3a8a039ea9bd8473f8b9255bdd85da7a1febbab2a99b7ea8b390b40da113ff2f`
+and `9f36a699aec8ac1469e2f9f7f63e911553c2c1450f627454553cfde8d9ae7c73`).
+On exact `iPhone17,2` / `23A341` and `bluetoothd` PID 75056, selector 0
+returned cookie `0x0000000100071866` and published exact registry interface
+`c268` backed by ifnet `0xffffffe35f1a0000`. Both bounded joins were exact:
+the target occurred once in `ifnet_head`, each traversal ended at null, and
+the live fields were `if_name = "c26"`, `if_unit = 8`, `if_xname = "c268"`,
+and `if_index = 45`. All 40 full `ifreq` rewrites and target readbacks were
+byte-exact; every call completed through healthy RemoteCall and returned
+`-1/ENXIO`. The callback was stable, 43 of 44 lifecycle samples had the exact
+active attached+ready chain, and cleanup completed.
 
-Base `IONetworkInterface::attachToDataLinkLayer` at `0xfffffff00a6e9f04`
-retains the allocated ifnet at interface `+0x90`, calls `ifnet_attach`, and
-clears/releases that field on attach failure. XNU's `ifioctl_ifreq` takes
-`dlil_ifnet_lock` before `ifunit(ifr_name)` and returns `ENXIO` when that lookup
-returns null. XNU insertion places `if_link` in `ifnet_head` before publishing
-`IFRF_ATTACHED | IFRF_READY`; detach clears attached/sets detaching before list
-removal. Zword's observed 23A341 `_ifnet_detach` bytes at
-`0xfffffff008484dc0..0xfffffff008484e1c` independently pin `if_link` to
-`+0x38/+0x40` and the head address to `0xfffffff00b288800`; the same function
-reads `if_index` at `+0xb8` at `0xfffffff008484e58`. Combined with schema 8's
-exact `0xA` samples, the old removal conclusion is internally inconsistent and
-is withdrawn rather than treated as a lifecycle fact.
+The matching XNU 12377.1.9 source explains the result. `ifioctl_ifreq()` calls
+`ifunit(ifr_name)` and returns `ENXIO` when the lookup is null.
+`ifunit_extract()` scans backward across every trailing decimal digit before
+comparing the remaining stem and parsed unit. The string `c268` therefore
+parses as stem `c`, unit 268, not the actual stem `c26`, unit 8. The registry
+name, `if_xname`, reconstructed prefix+unit, request bytes, list membership,
+and lifecycle were all exact; their delimiter-free encoding is ambiguous to
+the name parser. No wake, delay, poll extension, request rewrite, or speculative
+data-client connection can make the name-based `ifreq` route address this
+object. That route is withdrawn.
 
-The follow-up static ownership trace also rules out a speculative data-client
-fix. `IOUserEthernetResourceUserClient::stateEventCallback` at
-`0xfffffff00ac7935c` returns without side effects when no notification port is
-registered. `IOUserEthernetController::handleBSDDetach` at
-`0xfffffff00ac7c8ac` returns when no `com.apple.userspace_ethernet` client is
-present. Neither missing setup directly terminates the interface. Within the
-IOUserEthernet image, controller `stop` at `0xfffffff00ac7b1e8` is the only
-controller path that invokes the inherited interface detach/terminate
-operation; user-client `stop` at `0xfffffff00ac78a88` reaches it through
-controller termination. The unresolved cause is therefore a live
-user-client/controller/provider lifecycle transition or an external IOKit
-inactive/termination event, not a static identity question.
+## Schema-9 result, schema-10 index-native gate, and next boundary
 
-## Schema-8 result, schema-9 lookup join, and next boundary
+Schema 10 bypasses only the ambiguous name parser. Matching XNU source shows
+that `inp_join_group()` resolves `group_req.gr_interface` through
+`ifindex2ifnet` directly, then reaches `in_getmulti()` → `if_addmulti()` →
+`dlil_resolve_multi()`. If the exact PF_INET protocol bucket is empty,
+`dlil_resolve_multi()` has no protocol resolver and calls the existing
+`if_check_multi`. The observed stock `ether_check_multi` accepts only
+`AF_UNSPEC` or `AF_LINK`; for the probe's valid AF_INET multicast group its
+exact return is `EAFNOSUPPORT`.
 
-Schema 7 tests stock callback consumption while leaving every callback and
-global field unchanged. It keeps the exact schema-5 identity and checked field
-gates, adds the bounded `SIOCGIFFLAGS` readiness poll described above, then
-executes a paired privileged `AF_UNSPEC` `SIOCADDMULTI`
-stimulus inside the already-bound `bluetoothd` context. A unique unicast-form
-address must produce stock `ether_check_multi`'s `EADDRNOTAVAIL` result; the
-same address with only the Ethernet multicast bit set must be accepted and
-then removed. Callback and ifnet identity must remain exact before and after,
-and the added multicast membership must be independently cleaned up. The
-paired one-bit input differential is the discriminator; a lone ioctl result is
-insufficient. A pass may establish only input-dependent consumption of the
-observed stock callback and must not be promoted to chosen-PC or register
-control. The source and host contracts are implemented; the physical schema-7
-result stopped at persistent BSD-name absence before either stimulus.
+The paired discriminator uses complete `group_req` values with the exact
+ifindex and IPv4 addresses differing by only the multicast-class high bit. The
+non-multicast control must stop at `EINVAL`, before the multicast callback
+path. Only then may the multicast request run, and it must return
+`EAFNOSUPPORT`. A result is positive only if the probe also proves
+`IFF_MULTICAST`, an empty PF_INET protocol bucket before and after, exact
+remote request rewrite/readback for every call, stable ifindex/list/ifnet and
+raw/stripped callback identity, absence of any membership through
+`MCAST_LEAVE_GROUP` returning `EADDRNOTAVAIL`, target socket close, exact
+interface removal, and complete cleanup. If a protocol bucket is nonempty or
+any alternative path remains possible, the run fails closed.
 
-Schema 8 implemented and physically ran that lifecycle discriminator. Static
-verification pins `IOService::getState()` to object `+0x48` from the exact
-23A341 implementation at `0xfffffff00892239c`, and pins `if_refflags` to
-ifnet `+0x78` from `_ifnet_detach` at `0xfffffff008484b68`. The probe pins the
-exact address-point vtables for the IOMachPort wrapper, resource user client,
-controller, and interface before reading any class-specific field. Its
-physical report observed attached+ready without any inactive/detaching
-transition, so lifecycle teardown is no longer the active explanation for the
-40 `ENXIO` results.
-
-Schema 9 is the smallest remaining discriminator. It does not scan for names
-or guess a kernel object. It starts from the already exact backing ifnet,
-reads its pinned name/xname/index/unit fields, performs a bounded read-only
-walk from the exact `ifnet_head`, and records one lookup join immediately
-before and after readiness. Separately, the common target-side ioctl helper
-rewrites and reads back the complete pristine request and gates every ioctl on
-exact bytes and exact terminated name. These checks distinguish request
-corruption, live ifnet identity divergence, exact list absence, malformed or
-truncated traversal, and the residual case where all measured `ifunit`
-prerequisites are present despite `ENXIO`. Focused contracts and the signed
-arm64/arm64e device build pass; this remains implementation evidence.
-
-The next evidence-bearing step is one physical schema-9 run and retention of
-its report/log. Do not lengthen the poll or add a speculative
-`com.apple.userspace_ethernet` connection. If both lookup joins and every
-request readback are exact while `ENXIO` persists, the next step is a narrower
-static/live discriminator inside the exact 23A341 `ifunit` path—not a broad
-name scan, signer-oracle claim, callback mutation, kcall, or RX experiment.
+The name-based ioctl helper and its readiness poll are compiled out; the
+shared RemoteCall transport remains unchanged. Focused contracts and the
+signed arm64/arm64e build pass. This is implemented/built evidence only. The
+next evidence-bearing step is one physical schema-10 run and retention of its
+report/log. Even a complete pass would establish only one bounded
+input-dependent consumption of the already observed stock callback—not a
+signer oracle, callback mutation, chosen-PC/register execution, kcall, RX,
+code-signing bypass, persistence, or an automated theming repair mechanism.
