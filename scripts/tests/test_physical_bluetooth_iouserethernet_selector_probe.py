@@ -41,7 +41,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
         )
-        self.assertIn('@"schemaVersion": @7', self.selector)
+        self.assertIn('@"schemaVersion": @8', self.selector)
 
     def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
         action_start = self.settings.index(
@@ -167,7 +167,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertNotIn("task_get_ipc_port_kobject(", self.selector)
         self.assertNotIn("kexploit_krw_ready()", self.selector)
 
-    def test_schema_seven_uses_paired_target_side_stock_callback_discriminator(self) -> None:
+    def test_schema_eight_keeps_paired_target_side_stock_callback_discriminator(self) -> None:
         self.assertIn("CNDPhysicalBluetoothSelectorConsumeStockCallback(", self.selector)
         self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "__error"', self.selector)
         self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "socket"', self.selector)
@@ -195,7 +195,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         )
         self.assertNotIn("kexploit_krw_write_checked", self.selector)
 
-    def test_schema_seven_waits_only_for_bsd_attachment_enxio(self) -> None:
+    def test_schema_eight_waits_only_for_bsd_attachment_enxio(self) -> None:
         helper_start = self.selector.index(
             "static BOOL CNDPhysicalBluetoothSelectorWaitForBSDInterface("
         )
@@ -231,6 +231,10 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "callbackConsumptionBSDReadinessOnlyENXIORetried", helper
         )
+        self.assertIn(
+            "CNDPhysicalBluetoothSelectorCaptureLifecycleSample(", helper
+        )
+        self.assertIn('stringWithFormat:\n            @"bsd-readiness-attempt-%02u"', helper)
         consumption = self.selector[
             self.selector.index(
                 "static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback("
@@ -275,6 +279,69 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
             ),
             1,
         )
+
+    def test_schema_eight_has_exact_read_only_lifecycle_chain(self) -> None:
+        self.assertIn(
+            "CNDPhysicalBluetoothSelectorIOServiceStateOffset = 0x48",
+            self.selector,
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothSelectorUserClientControllerOffset = 0xe0",
+            self.selector,
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothSelectorControllerInterfaceOffset = 0x120",
+            self.selector,
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothSelectorInterfaceNetworkStateOffset = 0xd8",
+            self.selector,
+        )
+        self.assertIn(
+            "CNDPhysicalBluetoothSelectorIfnetReferenceFlagsOffset = 0x78",
+            self.selector,
+        )
+        for vtable in (
+            "CNDPhysicalBluetoothSelectorStaticIOMachPortVtable",
+            "CNDPhysicalBluetoothSelectorStaticUserClientVtable",
+            "CNDPhysicalBluetoothSelectorStaticControllerVtable",
+            "CNDPhysicalBluetoothSelectorStaticInterfaceVtable",
+        ):
+            self.assertIn(vtable, self.selector)
+        self.assertIn('sample[@"userClientInactive"]', self.selector)
+        self.assertIn('sample[@"controllerInactive"]', self.selector)
+        self.assertIn('sample[@"interfaceInactive"]', self.selector)
+        self.assertIn('sample[@"interfaceNetworkInactive"]', self.selector)
+        self.assertIn('sample[@"ifnetAttached"]', self.selector)
+        self.assertIn('sample[@"ifnetDetaching"]', self.selector)
+        self.assertIn('sample[@"ifnetReady"]', self.selector)
+        self.assertIn('@"post-selector"', self.selector)
+        self.assertIn('@"post-interface-observation"', self.selector)
+        self.assertIn('@"pre-connection-close"', self.selector)
+        self.assertIn('sample[@"readOnly"] = @YES', self.selector)
+        self.assertNotIn("kexploit_krw_write_checked", self.selector)
+
+    def test_lifecycle_transition_requires_prior_attached_sample(self) -> None:
+        summary_start = self.selector.index(
+            "CNDPhysicalBluetoothSelectorSummarizeLifecycleTimeline("
+        )
+        summary_end = self.selector.index(
+            "static io_service_t CNDPhysicalBluetoothSelectorCopyExactInterfaceService(",
+            summary_start,
+        )
+        summary = self.selector[summary_start:summary_end]
+        attached = summary.index("attachedObserved = YES")
+        transition_gate = summary.index(
+            "if (!hadPriorAttachedSample || transitionObserved || !exact"
+        )
+        transition = summary.index("transitionObserved = YES", transition_gate)
+        self.assertLess(attached, transition_gate)
+        self.assertLess(transition_gate, transition)
+        self.assertIn("user-client-inactive", summary)
+        self.assertIn("controller-inactive", summary)
+        self.assertIn("interface-ioservice-inactive", summary)
+        self.assertIn("interface-network-stack-inactive", summary)
+        self.assertIn("ifnet-detaching", summary)
 
     def test_cleanup_closes_connection_then_proves_exact_removal(self) -> None:
         cleanup = self.selector[self.selector.index("cleanup: {"):]
@@ -321,10 +388,10 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn('@"externalMethodSelectorInvoked": @NO', baseline)
         self.assertNotIn("do_remote_call_stable_with_stack_args(", baseline)
 
-    def test_documentation_keeps_schema_seven_implemented_separate_from_physical_proof(self) -> None:
+    def test_documentation_keeps_schema_eight_implemented_separate_from_physical_proof(self) -> None:
         self.assertIn("schema-5 selector lifecycle", self.doc)
         self.assertIn("schema-3 physical run passed that preflight", self.doc)
-        self.assertIn("Schema 7", self.doc)
+        self.assertIn("Schema 8", self.doc)
         self.assertIn("schema-6 physical-negative", self.doc)
         self.assertIn("ENXIO", self.doc)
         self.assertIn("implemented", self.doc)

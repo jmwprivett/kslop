@@ -3,7 +3,9 @@
 Status: **the schema-5 selector lifecycle and checked read-only stock
 `if_check_multi` observation are physical-proved; schema 6 and schema 7 are
 physical-negative before callback consumption because the registry-published
-name never became visible to BSD `ifunit` during schema 7's bounded poll**.
+name never became visible to BSD `ifunit` during schema 7's bounded poll;
+Schema 8 implements the exact read-only lifecycle timeline and is built but
+not yet physically run**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -122,7 +124,17 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
    the expected `bti c`. It records the obsolete `+0x238` and adjacent
    proto-hash fields only as layout witnesses, writes nothing, and releases
    the local service before the trigger;
-11. creates one datagram socket inside the already-bound `bluetoothd` thread,
+11. resolves the target connection port through the exact RemoteCall-bound
+   `bluetoothd` task, requires the pinned 23A341 vtables for `IOMachPort`,
+   `IOUserEthernetResourceUserClient`, `IOUserEthernetController`, and
+   `IOUserEthernetInterface`, and follows only the validated
+   user-client `+0xe0` → controller `+0x120` → interface `+0x90` → ifnet
+   chain. It samples each object's `IOService` state at `+0x48`, the
+   interface network-stack state at `+0xd8`, and exact `if_refflags` at
+   ifnet `+0x78` immediately after selector return, after exact interface
+   observation, after every readiness ioctl, after callback consumption, and
+   immediately before connection close. Every sample is checked-read-only;
+12. creates one datagram socket inside the already-bound `bluetoothd` thread,
    resolves that thread's TLS `errno`, then polls `SIOCGIFFLAGS` at 50 ms for
    at most 40 attempts while and only while the exact BSD name returns
    `ENXIO`. It rewrites the pristine request before each attempt, stops on any
@@ -135,7 +147,7 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
    removal to fail with `ENOENT`, confirms the unicast request left no
    membership, rechecks unchanged interface flags, ifnet, raw authenticated
    callback, and stripped target, then closes the socket; and
-12. releases the connection service, closes the connection, polls until the
+13. releases the connection service, closes the connection, polls until the
    exact created registry ID and every new `c26*` candidate disappear, releases
    the matching service, unmaps scratch, and destroys RemoteCall.
 
@@ -172,13 +184,15 @@ A complete pass may establish only:
 > added membership, and removed the interface after its owning connection
 > closed.
 
-A complete schema-7 pass may establish only input-dependent consumption of the
+A complete schema-8 pass may establish only the observed chronological
+lifecycle states and, if the paired trigger is reached, input-dependent
+consumption of the
 already observed stock callback. It does not establish a signer oracle,
 callback mutation, chosen-PC or chosen-register execution, `kcall1`, general
 kcall, RX admission, code-signing bypass, PAC bypass, SPTM control,
 persistence, or an automated theming repair mechanism. The schema-4 lifecycle
 and schema-5 stock-callback observation remain physical-proved independently;
-schema 7 remains implemented until a complete fresh device report passes.
+schema 8 remains implemented until a complete fresh device report passes.
 
 ## Retained physical runs
 
@@ -340,7 +354,7 @@ controller termination. The unresolved cause is therefore a live
 user-client/controller/provider lifecycle transition or an external IOKit
 inactive/termination event, not a static identity question.
 
-## Schema-7 readiness correction and next boundary
+## Schema-8 lifecycle discriminator and next boundary
 
 Schema 7 tests stock callback consumption while leaving every callback and
 global field unchanged. It keeps the exact schema-5 identity and checked field
@@ -357,13 +371,24 @@ observed stock callback and must not be promoted to chosen-PC or register
 control. The source and host contracts are implemented; the physical schema-7
 result stopped at persistent BSD-name absence before either stimulus.
 
-The next evidence-bearing step is the smallest read-only lifecycle timeline
-needed for the runtime-only branch: user-client, controller, and interface
-inactive/termination state plus exact ifnet `if_refflags`, sampled at the
-earliest safe points around publication. Do not lengthen the poll, build the
-superseded name/unit/index probe, or add a speculative
-`com.apple.userspace_ethernet` connection. Only after a run proves a
-BSD-visible live ifnet should the paired
+Schema 8 implements that smallest runtime-only discriminator. Static
+verification pins `IOService::getState()` to object `+0x48` from the exact
+23A341 implementation at `0xfffffff00892239c`, and pins `if_refflags` to
+ifnet `+0x78` from `_ifnet_detach` at `0xfffffff008484b68`. The probe also
+pins the exact address-point vtables for the IOMachPort wrapper, resource user
+client, controller, and interface before reading any class-specific field.
+It records raw state and decoded inactive, `IFRF_EMBRYONIC`, `IFRF_ATTACHED`,
+`IFRF_DETACHING`, and `IFRF_READY` predicates on every readiness attempt. Its
+summary classifies a transition only after an earlier exact `IFRF_ATTACHED`
+sample; an already-detached first observation is not promoted to a witnessed
+transition. The signed arm64/arm64e artifact built successfully, but no fresh
+physical report exists yet, so this implementation does not upgrade the
+evidence class.
+
+The next evidence-bearing step is one physical schema-8 run. Do not lengthen
+the poll, build the superseded name/unit/index probe, or add a speculative
+`com.apple.userspace_ethernet` connection. Only after a run proves a BSD-visible
+live ifnet should the paired
 stock-callback stimulus be attempted again. Only after that stimulus
 physically passes should a separately scoped signer-oracle experiment be
 considered. Any mutation-based callback canary needs its own exact
