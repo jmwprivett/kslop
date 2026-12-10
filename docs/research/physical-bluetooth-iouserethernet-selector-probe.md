@@ -327,6 +327,19 @@ and had been removed from `ifnet_head` by query time. Pinned IONetworkStack
 code detaches on the service's inactive/termination path, but static code plus
 the retained report do not identify which live event caused that transition.
 
+The follow-up static ownership trace also rules out a speculative data-client
+fix. `IOUserEthernetResourceUserClient::stateEventCallback` at
+`0xfffffff00ac7935c` returns without side effects when no notification port is
+registered. `IOUserEthernetController::handleBSDDetach` at
+`0xfffffff00ac7c8ac` returns when no `com.apple.userspace_ethernet` client is
+present. Neither missing setup directly terminates the interface. Within the
+IOUserEthernet image, controller `stop` at `0xfffffff00ac7b1e8` is the only
+controller path that invokes the inherited interface detach/terminate
+operation; user-client `stop` at `0xfffffff00ac78a88` reaches it through
+controller termination. The unresolved cause is therefore a live
+user-client/controller/provider lifecycle transition or an external IOKit
+inactive/termination event, not a static identity question.
+
 ## Schema-7 readiness correction and next boundary
 
 Schema 7 tests stock callback consumption while leaving every callback and
@@ -344,14 +357,13 @@ observed stock callback and must not be promoted to chosen-PC or register
 control. The source and host contracts are implemented; the physical schema-7
 result stopped at persistent BSD-name absence before either stimulus.
 
-The next evidence-bearing step is static, not a longer wait or a broad
-name/unit/index probe. Continue the pinned IONetworkStack trace through its
-interface-publish, inactive, termination, and detach state transitions and
-join those paths to the IOUserEthernet controller/user-client lifecycle. If
-the final cause depends on a live notification that static code cannot
-identify, add only the smallest read-only state discriminator needed at the
-first observable instant, such as exact `if_refflags` plus IOService inactive
-state. Only after a run proves a BSD-visible live ifnet should the paired
+The next evidence-bearing step is the smallest read-only lifecycle timeline
+needed for the runtime-only branch: user-client, controller, and interface
+inactive/termination state plus exact ifnet `if_refflags`, sampled at the
+earliest safe points around publication. Do not lengthen the poll, build the
+superseded name/unit/index probe, or add a speculative
+`com.apple.userspace_ethernet` connection. Only after a run proves a
+BSD-visible live ifnet should the paired
 stock-callback stimulus be attempted again. Only after that stimulus
 physically passes should a separately scoped signer-oracle experiment be
 considered. Any mutation-based callback canary needs its own exact
