@@ -1,10 +1,9 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
 Status: **the schema-5 selector lifecycle and checked read-only stock
-`if_check_multi` observation are physical-proved; the first schema-6
-consumption run was physical-negative at BSD attachment readiness, and schema
-7 implements a bounded `ENXIO`-only readiness correction but has not yet been
-physically run**.
+`if_check_multi` observation are physical-proved; schema 6 and schema 7 are
+physical-negative before callback consumption because the registry-published
+name never became visible to BSD `ifunit` during schema 7's bounded poll**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -278,8 +277,42 @@ service and exact interface were removed, RemoteCall was destroyed, every
 cleanup gate passed, and the crash inventory was unchanged. XNU's
 `ifioctl_ifreq` returns `ENXIO` when `ifunit` cannot yet find the name and
 documents its lookup under `dlil_ifnet_lock` as the fully-attached boundary.
-This therefore localizes the run to a BSD attachment-readiness race; it is not
-a callback rejection or invocation result.
+This localizes the run before BSD name lookup and callback invocation, but the
+single attempt did not establish that a short attachment delay was the cause.
+
+The schema-7 physical-negative report and log are retained at
+`/tmp/cyanide-schema7.ZSabLF/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
+and `/tmp/cyanide-schema7.ZSabLF/chain-20261209-212201.log` (SHA-256
+`23d8a1f84948fc5404855fc0adaf41beecc49f0725bd0e73eb68080ccfaf9be6`
+and `083cf28b0d0d5059865347b9ce509a5cc124d08cacef77752fd15551373e9825`).
+On the same exact device/build and `bluetoothd` PID 75056, selector 0 returned
+cookie `0x00000001000705a7` and published exact registry object `c266`. The
+stock callback observation passed on backing ifnet `0xffffffe3601c3000`; its
+protocol-hash count was 4, raw `if_check_multi` remained
+`0xaab282f050a4844c`, and the stripped target remained the pinned stock
+`0xfffffff050a4844c`. All 40 `SIOCGIFFLAGS` attempts over approximately 2.18
+seconds completed through healthy RemoteCall, rewrote the pristine request,
+and returned exactly `-1/ENXIO`; only those 39 retryable results scheduled a
+retry. The readiness gate timed out, so no `SIOCADDMULTI` or callback trigger
+ran. The socket closed, the post-observation matched, the exact object was
+removed, all cleanup passed, and no Cyanide, bluetoothd, or panic report was
+newer than the old schema-2 crash pair.
+
+Static analysis of the pinned 23A341 IOUserEthernet image (SHA-256
+`02d418dbbe12c2fb066408f13de31a3f5d40947b117e90f523aa687d622addcd`)
+also corrects the earlier model. In Zword's inferred pseudocode,
+`IOUserEthernetInterface::registerService` at `0xfffffff00ac7dc10` tests the
+registry `BSD Name` property and calls controller notification
+`handleBSDAttach` at `0xfffffff00ac7c758`, whereas
+`IOUserEthernetInterface::attachToDataLinkLayer` at `0xfffffff00ac7d96c`
+separately calls the superclass data-link attach. Therefore the registry name
+and notification do not themselves prove current `ifnet_head` membership.
+XNU allocates the observed four-entry protocol hash during `ifnet_attach`, but
+`ifunit` found no `c266` entry during the poll. The remaining bounded
+alternatives are an already-detached ifnet or a mismatch between the registry
+name and the ifnet's internal name/unit. The current report does not read the
+internal name, unit, index, link membership, or `if_refflags`, so it cannot yet
+distinguish them.
 
 ## Schema-7 readiness correction and next boundary
 
@@ -295,10 +328,15 @@ and the added multicast membership must be independently cleaned up. The
 paired one-bit input differential is the discriminator; a lone ioctl result is
 insufficient. A pass may establish only input-dependent consumption of the
 observed stock callback and must not be promoted to chosen-PC or register
-control. The source and host contracts are implemented; no physical schema-7
-result exists yet.
+control. The source and host contracts are implemented; the physical schema-7
+result stopped at persistent BSD-name absence before either stimulus.
 
-Only after schema 7 physically passes should a separately scoped signer-oracle
+The next evidence-bearing change is not a longer wait. It is a read-only,
+exact-layout attachment-state discriminator that records the backing ifnet's
+internal name/unit/index, attachment flags, and list state before any socket
+trigger. Only after a run proves a BSD-visible live ifnet should the paired
+stock-callback stimulus be attempted again. Only after that stimulus physically
+passes should a separately scoped signer-oracle
 experiment be considered. Any mutation-based callback canary needs its own exact
 before-state, authenticated-pointer provenance, controlled PC/register claim,
 deterministic trigger, return behavior, and verified restoration. It must not
