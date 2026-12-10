@@ -41,7 +41,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
         )
-        self.assertIn('@"schemaVersion": @4', self.selector)
+        self.assertIn('@"schemaVersion": @5', self.selector)
 
     def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
         action_start = self.settings.index(
@@ -137,6 +137,36 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         )
         self.assertIn("CND_BT_SELECTOR_CREATE_POLLS", self.selector)
 
+    def test_exact_created_interface_gets_read_only_stock_callback_observation(self) -> None:
+        identity = self.selector.index("if (!interfaceCreated) goto cleanup;")
+        observation = self.selector.index(
+            "CNDPhysicalBluetoothSelectorObserveCreatedInterfaceCallback(",
+            identity,
+        )
+        cleanup = self.selector.index('failureStage = @"cleanup";', observation)
+        self.assertLess(identity, observation)
+        self.assertLess(observation, cleanup)
+        self.assertIn("kexploit_krw_read_checked", self.selector)
+        self.assertIn("CNDPhysicalBluetoothSelectorIfnetCheckMultiOffset = 0x2a8", self.selector)
+        self.assertIn("CNDPhysicalBluetoothSelectorLegacyIfOutputOffset = 0x238", self.selector)
+        self.assertIn("CNDPhysicalBluetoothSelectorStaticEtherCheckMulti", self.selector)
+        self.assertIn("CNDPhysicalBluetoothSelectorExpectedBTIC", self.selector)
+        self.assertIn("createdInterfaceObservationProcessIdentityExact", self.selector)
+        self.assertIn("createdInterfaceObservationCheckMultiLooksPACEncoded", self.selector)
+        self.assertIn("createdInterfaceObservationCheckMultiTargetExact", self.selector)
+        self.assertIn("createdInterfaceStockCheckMultiObserved", self.selector)
+        self.assertIn("createdInterfaceObservationServiceReleased", self.selector)
+        self.assertIn(
+            "bluetoothIOUserEthernetSelectorZeroStockCallbackLifecycleProved",
+            self.selector,
+        )
+        self.assertIn(
+            "bluetoothIOUserEthernetSelectorZeroStockCallbackLifecycleProved",
+            self.settings,
+        )
+        self.assertNotIn("task_get_ipc_port_kobject(", self.selector)
+        self.assertNotIn("kexploit_krw_ready()", self.selector)
+
     def test_cleanup_closes_connection_then_proves_exact_removal(self) -> None:
         cleanup = self.selector[self.selector.index("cleanup: {"):]
         release = cleanup.index('"IOObjectRelease"')
@@ -167,6 +197,8 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, self.selector)
         self.assertIn('@"callbackTriggerAttempted": @NO', self.selector)
+        self.assertIn('@"callbackFieldWriteAttempted": @NO', self.selector)
+        self.assertIn('@"callbackInvocationAttempted": @NO', self.selector)
         self.assertIn('@"newExecutableMappingUsed": @NO', self.selector)
 
     def test_baseline_schema_five_probe_remains_selector_free(self) -> None:
@@ -179,11 +211,11 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertNotIn("do_remote_call_stable_with_stack_args(", baseline)
 
     def test_documentation_keeps_implemented_separate_from_physical_proof(self) -> None:
-        self.assertIn("physical-negative at the interface-identity observation gate", self.doc)
+        self.assertIn("schema-4 selector lifecycle is physical-proved", self.doc)
         self.assertIn("schema-3 physical run passed that preflight", self.doc)
-        self.assertIn("schema 4", self.doc)
+        self.assertIn("schema 5", self.doc)
         self.assertIn("selector was not dispatched", self.doc)
-        self.assertIn("does not establish a signer oracle", self.doc)
+        self.assertIn("a signer oracle", self.doc)
         self.assertIn("ifnet + 0x2a8", self.doc)
         self.assertIn("unfinished", self.doc)
 

@@ -22197,7 +22197,9 @@ static void settings_run_physical_bluetooth_selector_probe_action(
             "IOUserEthernetResource there, and invokes selector 0 through the "
             "shared bounded AAPCS64 stack-argument API. It requires a nonzero "
             "controller cookie, one new c26-prefixed interface registry ID, and "
-            "verified removal after IOServiceClose. No connection export, callback, "
+            "a checked read-only observation that ifnet+0x2a8 carries the pinned "
+            "stock ether_check_multi callback before verified removal after "
+            "IOServiceClose. No kernel write, connection export, callback trigger, "
             "ioctl, GOT mutation, kcall, provider, task-control, or RX operation runs.\n");
         if (!settings_ensure_krw_for_probe()) {
             log_user("[BLUETOOTH_SELECTOR] Shared KRW acquisition or validation failed.\n");
@@ -22224,13 +22226,14 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     isKindOfClass:NSString.class]
                     ? report[@"result"] : @"unknown-result";
                 BOOL success = [report[
-                    @"bluetoothIOUserEthernetSelectorZeroLifecycleProved"]
+                    @"bluetoothIOUserEthernetSelectorZeroStockCallbackLifecycleProved"]
                     boolValue];
                 NSString *failureStage = [report[@"failureStage"]
                     isKindOfClass:NSString.class]
                     ? report[@"failureStage"] : @"unknown";
                 log_user("[BLUETOOTH_SELECTOR] result=%s failure-stage=%s "
                     "target-pid=%lld selector=%lld cookie=%s interface=%s/%s "
+                    "check-multi=%s stock=%s "
                     "stack-calls=%lld stack-words=%lld stack-failures=%lld "
                     "removed=%s cleanup=%s kcall=no report=%s\n",
                     result.UTF8String ?: "unknown-result",
@@ -22240,6 +22243,10 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     [report[@"controllerCookie"] UTF8String] ?: "not-reached",
                     [report[@"createdInterfaceBSDName"] UTF8String] ?: "not-reached",
                     [report[@"createdInterfaceRegistryID"] UTF8String] ?: "not-reached",
+                    [report[@"createdInterfaceObservationCheckMultiTarget"]
+                        UTF8String] ?: "not-reached",
+                    [report[@"createdInterfaceStockCheckMultiObserved"] boolValue]
+                        ? "yes" : "no",
                     [report[@"stackArgumentCalls"] longLongValue],
                     [report[@"stackArgumentWordsStaged"] longLongValue],
                     [report[@"stackArgumentFailures"] longLongValue],
@@ -22253,7 +22260,7 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                 if (completion) completion(report);
                 settings_post_actions_complete_async(success,
                     success
-                        ? @"bluetoothd IOUserEthernet selector-0 create/teardown lifecycle passed."
+                        ? @"bluetoothd selector-0 stock callback create/teardown lifecycle passed."
                         : [NSString stringWithFormat:
                             @"Bluetooth selector probe finished: %@.", result]);
             });

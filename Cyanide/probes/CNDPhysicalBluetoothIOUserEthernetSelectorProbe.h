@@ -19,8 +19,12 @@ BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
 /// equals that cookie, and verified disappearance of that exact interface
 /// after IOServiceClose. If IOMACAddress is exposed, it must match the per-run
 /// address; absence of that optional registry property is recorded, not fatal.
-/// No connection export, kernel call, callback trigger, ioctl, GOT mutation,
-/// task-control route, or executable-memory operation is attempted.
+/// While the exact interface is alive, checked KRW reads resolve its backing
+/// ifnet and require the PAC-encoded +0x2a8 if_check_multi field to strip to
+/// the pinned stock 23A341 ether_check_multi BTI entry. The service is released
+/// before close. No kernel write, connection export, kernel call, callback
+/// trigger, ioctl, GOT mutation, task-control route, or executable-memory
+/// operation is attempted.
 void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
     CNDPhysicalBluetoothIOUserEthernetSelectorProbeCompletion completion);
 

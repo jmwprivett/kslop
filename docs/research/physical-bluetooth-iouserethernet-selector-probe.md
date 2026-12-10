@@ -1,9 +1,8 @@
 # Physical bluetoothd IOUserEthernet selector-0 lifecycle probe
 
-Status: **physical-negative at the interface-identity observation gate; schema
-3 physically passed the repaired stack ABI and selector dispatch, and schema 4
-corrects the report's overly strict MAC-property requirement but is not yet
-physically run**.
+Status: **the schema-4 selector lifecycle is physical-proved; schema 5 adds the
+next read-only stock `if_check_multi` observation and is implemented but not
+yet physically run**.
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -17,11 +16,13 @@ registry ID, and complete cleanup all passed.
 
 Can that proved target-resident connection invoke IOUserEthernet external
 method selector 0 through existing signed `IOConnectCallMethod`, create one
-observable `IOUserEthernetInterface`, and remove that exact interface when the
-target-owned connection closes?
+observable `IOUserEthernetInterface`, expose the expected stock PAC-encoded
+`if_check_multi` pointer at the corrected backing-`ifnet + 0x2a8` field, and
+remove that exact interface when the target-owned connection closes?
 
-This is not a code-execution or kernel-call probe. It tests only the documented
-user-client operation implemented by selector 0.
+This is not a callback-trigger, code-execution, or kernel-call probe. It tests
+the documented user-client operation implemented by selector 0 and performs a
+bounded checked KRW read of the created object's existing callback field.
 
 ## Shared RemoteCall prerequisite
 
@@ -107,22 +108,35 @@ Settings prepares KRW through `settings_ensure_krw_for_probe()` under the
    `c26*` interface whose nonzero registry ID exactly equals the returned
    controller cookie. If the registry exposes `IOMACAddress`, it must equal the
    per-run random MAC; absence is recorded but does not discard an otherwise
-   exact cookie-identified object; and
-10. releases the connection service, closes the connection, polls until the
+   exact cookie-identified object;
+10. obtains one local registry service for that exact cookie/BSD identity,
+   validates the current process/task and pinned fileset header through
+   `kexploit_krw_read_checked`, resolves only that service port through the
+   current task's checked IPC-table path, and reads its backing `ifnet`. It
+   requires the raw `+0x2a8` value to look PAC-encoded, strip exactly to the
+   pinned 23A341 `ether_check_multi` address, and that address to begin with
+   the expected `bti c`. It records the obsolete `+0x238` and adjacent
+   proto-hash fields only as layout witnesses, invokes nothing, writes
+   nothing, and releases the local service before close; and
+11. releases the connection service, closes the connection, polls until the
    exact created registry ID and every new `c26*` candidate disappear, releases
    the matching service, unmaps scratch, and destroys RemoteCall.
 
-It performs no connection export, callback trigger, ioctl, GOT or kernel-field
-mutation, label borrow, `kcall1`, kernel call, provider operation, forged task
-right, dylib injection, or executable-memory operation.
+It performs no kernel write, connection export, callback trigger, ioctl, GOT or
+kernel-field mutation, label borrow, `kcall1`, kernel call, provider operation,
+forged task right, dylib injection, or executable-memory operation. It does not
+call or depend on `CNDPhysicalKCall1Probe`; that unfinished probe remains
+unsuccessful and unusable.
 
 ## Acceptance and claim boundary
 
 The runtime report is
 `Documents/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`. A positive
 result must be
-`physical-bluetooth-iouserethernet-selector-zero-lifecycle-proved` and requires
-the creation observation and every cleanup gate in the same run.
+`physical-bluetooth-iouserethernet-selector-zero-stock-callback-lifecycle-proved`
+and requires exact creation identity, the read-only stock callback observation,
+local-service release, exact interface removal, and every cleanup gate in the
+same run.
 
 A complete pass may establish only:
 
@@ -130,16 +144,19 @@ A complete pass may establish only:
 > existing signed target-side selector 0 accepted the serialized properties,
 > returned a controller cookie, created one IOUserEthernetInterface identified
 > by a new registry ID equal to that cookie and the unique BSD prefix, accepted
-> the per-run MAC when the property was observable, and removed that interface
-> after its owning connection closed.
+> the per-run MAC when the property was observable, exposed a PAC-encoded
+> `if_check_multi` field whose stripped target was the pinned stock
+> `ether_check_multi` BTI entry, and removed that interface after its owning
+> connection closed.
 
-It does not establish a signer oracle, callback reachability, chosen-PC or
-chosen-register execution, `kcall1`, general kcall, RX admission, code-signing
-bypass, PAC bypass, SPTM control, persistence, or an automated theming repair
-mechanism. Until a complete device report passes, the evidence class remains
-**physical-negative**, not physical-proved.
+It does not establish that the callback was invoked, a signer oracle, callback
+reachability, chosen-PC or chosen-register execution, `kcall1`, general kcall,
+RX admission, code-signing bypass, PAC bypass, SPTM control, persistence, or an
+automated theming repair mechanism. The schema-4 lifecycle claim remains
+physical-proved independently; the added schema-5 stock-callback claim remains
+implemented until a complete device report passes.
 
-## Retained physical-negative runs
+## Retained physical runs
 
 The schema-1 report and log are retained at
 `/tmp/cyanide-selector-log.HEqCK5/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
@@ -185,15 +202,32 @@ filter returned no candidate and the report stopped at
 `interface-creation-observation`. Schema 4 instead identifies the sole new
 prefixed object by exact cookie/registry-ID equality, records whether the MAC
 property was observable, and rejects it only if an observed MAC conflicts.
-This implementation change does not upgrade the evidence class; a fresh
-complete schema-4 device report is still required.
+This implementation change did not by itself upgrade the evidence class.
 
-## If it passes
+The complete schema-4 report and log are retained at
+`/tmp/cyanide-schema4.a9h8Wo/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
+and `/tmp/cyanide-schema4.a9h8Wo/chain-20261209-203129.log` (SHA-256
+`b12feb680b7322232bb0d0fe326730f24130fb9f3b04e90c0ba8c357501f9b8c`
+and `b2a257b683705a46e5608c23d3a11ed5b440c1de29d6a2bb9147b0f27a196e4a`).
+On the same exact device/build and `bluetoothd` PID 75056, schema 4 passed the
+stack preflight, dispatched selector 0 with `KERN_SUCCESS`, returned scalar
+count 1 and cookie `0x0000000100070096`, and observed exactly one new `c261`
+whose registry ID equaled that cookie. Its optional MAC property was absent,
+as expected. The exact interface disappeared after close, every cleanup gate
+passed, and the crash inventory contained no report newer than the earlier
+20:12:37 schema-2 pair. The result is
+`physical-bluetooth-iouserethernet-selector-zero-lifecycle-proved`; that is a
+physical-proved bounded create/close lifecycle, not callback reachability or
+code execution.
 
-The next separately scoped experiment may inspect the stock interface's signed
-`if_check_multi` callback at the corrected `ifnet + 0x2a8` offset and test only
-whether selector-created objects expose the expected stock callback. It must
-not reuse the obsolete `+0x238` offset or treat the unfinished
-`CNDPhysicalKCall1Probe` as a capability. Any callback-consumption canary needs
-its own deterministic trigger, controlled PC/register claim, return behavior,
-and complete restoration evidence.
+## If schema 5 passes
+
+The next separately scoped experiment may test stock callback consumption with
+a bounded deterministic trigger while leaving every callback and global field
+unchanged. Merely observing an ioctl return would need an independent
+discriminator that the exact created interface reached `if_check_multi`; it
+must not be promoted to chosen-PC or register control. Any later mutation-based
+callback canary needs its own exact before-state, authenticated-pointer
+provenance, controlled PC/register claim, deterministic trigger, return
+behavior, and verified restoration. It must not reuse the obsolete `+0x238`
+offset or treat `CNDPhysicalKCall1Probe` as a capability.
