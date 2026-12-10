@@ -300,19 +300,32 @@ newer than the old schema-2 crash pair.
 
 Static analysis of the pinned 23A341 IOUserEthernet image (SHA-256
 `02d418dbbe12c2fb066408f13de31a3f5d40947b117e90f523aa687d622addcd`)
-also corrects the earlier model. In Zword's inferred pseudocode,
-`IOUserEthernetInterface::registerService` at `0xfffffff00ac7dc10` tests the
-registry `BSD Name` property and calls controller notification
-`handleBSDAttach` at `0xfffffff00ac7c758`, whereas
-`IOUserEthernetInterface::attachToDataLinkLayer` at `0xfffffff00ac7d96c`
-separately calls the superclass data-link attach. Therefore the registry name
-and notification do not themselves prove current `ifnet_head` membership.
-XNU allocates the observed four-entry protocol hash during `ifnet_attach`, but
-`ifunit` found no `c266` entry during the poll. The remaining bounded
-alternatives are an already-detached ifnet or a mismatch between the registry
-name and the ifnet's internal name/unit. The current report does not read the
-internal name, unit, index, link membership, or `if_refflags`, so it cannot yet
-distinguish them.
+and IONetworkingFamily image (SHA-256
+`d5494d144e8562c46a691182f5a01c595d1ca4c4bbe5d7ead9c4a352e25d3f2a`)
+removes the earlier internal-name ambiguity. In Zword's inferred pseudocode,
+the exact IONetworkStack path at `0xfffffff00a6ee214` formats `BSD Name` as
+`%s%u` from the interface's virtual name-prefix and unit accessors immediately
+before calling that same interface's `attachToDataLinkLayer` slot.
+`IOUserEthernetInterface::getNamePrefix` at `0xfffffff00ac7dd38` returns the
+controller's validated `NamePrefix`. The base unit assignment at
+`0xfffffff00a6e8dd4` stores `IOInterfaceUnit` into the same expansion field
+read by `getUnitNumber` at `0xfffffff00a6e8d98`, and base `initIfnetParams` at
+`0xfffffff00a6e6a6c` passes that exact prefix and unit to
+`ifnet_allocate_extended`. Registry `c266` therefore cannot refer to a
+differently named backing ifnet on this path.
+
+The lifecycle is narrower too. Base
+`IONetworkInterface::attachToDataLinkLayer` at `0xfffffff00a6e9f04` retains the
+allocated ifnet at interface `+0x90`, calls `ifnet_attach`, and clears/releases
+that field on attach failure. Schema 7 read a nonzero `+0x90` pointer before
+and after the poll, with the four-entry protocol hash and callback intact.
+XNU's `ifioctl_ifreq` takes `dlil_ifnet_lock` before its `ifunit` lookup, and
+`ifnet_attach` holds the same lock until full attachment or failure. The 40
+completed `ENXIO` calls consequently cannot be a name mismatch or a snapshot
+of the attach critical section: the ifnet had progressed through attachment
+and had been removed from `ifnet_head` by query time. Pinned IONetworkStack
+code detaches on the service's inactive/termination path, but static code plus
+the retained report do not identify which live event caused that transition.
 
 ## Schema-7 readiness correction and next boundary
 
@@ -331,13 +344,17 @@ observed stock callback and must not be promoted to chosen-PC or register
 control. The source and host contracts are implemented; the physical schema-7
 result stopped at persistent BSD-name absence before either stimulus.
 
-The next evidence-bearing change is not a longer wait. It is a read-only,
-exact-layout attachment-state discriminator that records the backing ifnet's
-internal name/unit/index, attachment flags, and list state before any socket
-trigger. Only after a run proves a BSD-visible live ifnet should the paired
-stock-callback stimulus be attempted again. Only after that stimulus physically
-passes should a separately scoped signer-oracle
-experiment be considered. Any mutation-based callback canary needs its own exact
+The next evidence-bearing step is static, not a longer wait or a broad
+name/unit/index probe. Continue the pinned IONetworkStack trace through its
+interface-publish, inactive, termination, and detach state transitions and
+join those paths to the IOUserEthernet controller/user-client lifecycle. If
+the final cause depends on a live notification that static code cannot
+identify, add only the smallest read-only state discriminator needed at the
+first observable instant, such as exact `if_refflags` plus IOService inactive
+state. Only after a run proves a BSD-visible live ifnet should the paired
+stock-callback stimulus be attempted again. Only after that stimulus
+physically passes should a separately scoped signer-oracle experiment be
+considered. Any mutation-based callback canary needs its own exact
 before-state, authenticated-pointer provenance, controlled PC/register claim,
 deterministic trigger, return behavior, and verified restoration. It must not
 reuse the obsolete `+0x238` offset or treat `CNDPhysicalKCall1Probe` as a
