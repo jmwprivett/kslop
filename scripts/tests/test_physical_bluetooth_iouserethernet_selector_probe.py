@@ -41,7 +41,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector
         )
-        self.assertIn('@"schemaVersion": @5', self.selector)
+        self.assertIn('@"schemaVersion": @6', self.selector)
 
     def test_settings_uses_the_shared_krw_owner_before_probe_entry(self) -> None:
         action_start = self.settings.index(
@@ -137,15 +137,19 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         )
         self.assertIn("CND_BT_SELECTOR_CREATE_POLLS", self.selector)
 
-    def test_exact_created_interface_gets_read_only_stock_callback_observation(self) -> None:
+    def test_exact_created_interface_gets_stock_callback_observation_before_consumption(self) -> None:
         identity = self.selector.index("if (!interfaceCreated) goto cleanup;")
         observation = self.selector.index(
             "CNDPhysicalBluetoothSelectorObserveCreatedInterfaceCallback(",
             identity,
         )
-        cleanup = self.selector.index('failureStage = @"cleanup";', observation)
+        consumption = self.selector.index(
+            "CNDPhysicalBluetoothSelectorConsumeStockCallback(", observation
+        )
+        cleanup = self.selector.index('failureStage = @"cleanup";', consumption)
         self.assertLess(identity, observation)
-        self.assertLess(observation, cleanup)
+        self.assertLess(observation, consumption)
+        self.assertLess(consumption, cleanup)
         self.assertIn("kexploit_krw_read_checked", self.selector)
         self.assertIn("CNDPhysicalBluetoothSelectorIfnetCheckMultiOffset = 0x2a8", self.selector)
         self.assertIn("CNDPhysicalBluetoothSelectorLegacyIfOutputOffset = 0x238", self.selector)
@@ -160,12 +164,36 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
             "bluetoothIOUserEthernetSelectorZeroStockCallbackLifecycleProved",
             self.selector,
         )
-        self.assertIn(
-            "bluetoothIOUserEthernetSelectorZeroStockCallbackLifecycleProved",
-            self.settings,
-        )
         self.assertNotIn("task_get_ipc_port_kobject(", self.selector)
         self.assertNotIn("kexploit_krw_ready()", self.selector)
+
+    def test_schema_six_uses_paired_target_side_stock_callback_discriminator(self) -> None:
+        self.assertIn("CNDPhysicalBluetoothSelectorConsumeStockCallback(", self.selector)
+        self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "__error"', self.selector)
+        self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "socket"', self.selector)
+        self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "ioctl"', self.selector)
+        self.assertIn('CND_BT_BROKER_CALL_TIMEOUT_MS, "close"', self.selector)
+        self.assertIn("SIOCGIFFLAGS", self.selector)
+        self.assertIn("IFF_MULTICAST", self.selector)
+        self.assertIn("SIOCADDMULTI", self.selector)
+        self.assertIn("SIOCDELMULTI", self.selector)
+        self.assertIn("EADDRNOTAVAIL", self.selector)
+        self.assertIn("ENOENT", self.selector)
+        self.assertIn("callbackConsumptionOneBitDifferentialExact", self.selector)
+        self.assertIn("callbackConsumptionUnicastBranchExact", self.selector)
+        self.assertIn("callbackConsumptionMulticastBranchExact", self.selector)
+        self.assertIn("callbackConsumptionMembershipCleanupComplete", self.selector)
+        self.assertIn("callbackConsumptionPostObservation", self.selector)
+        self.assertIn("callbackConsumptionCheckMultiRawStable", self.selector)
+        self.assertIn(
+            "bluetoothIOUserEthernetSelectorZeroStockCallbackConsumptionLifecycleProved",
+            self.selector,
+        )
+        self.assertIn(
+            "bluetoothIOUserEthernetSelectorZeroStockCallbackConsumptionLifecycleProved",
+            self.settings,
+        )
+        self.assertNotIn("kexploit_krw_write_checked", self.selector)
 
     def test_cleanup_closes_connection_then_proves_exact_removal(self) -> None:
         cleanup = self.selector[self.selector.index("cleanup: {"):]
@@ -199,6 +227,8 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn('@"callbackTriggerAttempted": @NO', self.selector)
         self.assertIn('@"callbackFieldWriteAttempted": @NO', self.selector)
         self.assertIn('@"callbackInvocationAttempted": @NO', self.selector)
+        self.assertIn('@"callbackConsumptionKernelWriteAttempted"] = @NO', self.selector)
+        self.assertIn('@"callbackConsumptionCallbackFieldWriteAttempted"] = @NO', self.selector)
         self.assertIn('@"newExecutableMappingUsed": @NO', self.selector)
 
     def test_baseline_schema_five_probe_remains_selector_free(self) -> None:
@@ -210,10 +240,11 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn('@"externalMethodSelectorInvoked": @NO', baseline)
         self.assertNotIn("do_remote_call_stable_with_stack_args(", baseline)
 
-    def test_documentation_keeps_implemented_separate_from_physical_proof(self) -> None:
-        self.assertIn("schema-4 selector lifecycle is physical-proved", self.doc)
+    def test_documentation_keeps_schema_six_implemented_separate_from_physical_proof(self) -> None:
+        self.assertIn("schema-5 selector lifecycle", self.doc)
         self.assertIn("schema-3 physical run passed that preflight", self.doc)
-        self.assertIn("schema 5", self.doc)
+        self.assertIn("Schema 6", self.doc)
+        self.assertIn("implemented", self.doc)
         self.assertIn("selector was not dispatched", self.doc)
         self.assertIn("a signer oracle", self.doc)
         self.assertIn("ifnet + 0x2a8", self.doc)

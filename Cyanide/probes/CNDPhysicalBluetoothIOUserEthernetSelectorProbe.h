@@ -21,10 +21,14 @@ BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
 /// address; absence of that optional registry property is recorded, not fatal.
 /// While the exact interface is alive, checked KRW reads resolve its backing
 /// ifnet and require the PAC-encoded +0x2a8 if_check_multi field to strip to
-/// the pinned stock 23A341 ether_check_multi BTI entry. The service is released
-/// before close. No kernel write, connection export, kernel call, callback
-/// trigger, ioctl, GOT mutation, task-control route, or executable-memory
-/// operation is attempted.
+/// the pinned stock 23A341 ether_check_multi BTI entry. Inside the already
+/// bound bluetoothd thread, a paired AF_UNSPEC SIOCADDMULTI stimulus then
+/// requires a one-bit unicast/multicast differential: EADDRNOTAVAIL versus
+/// success, followed by exact removal and ENOENT. The ifnet and callback must
+/// remain unchanged afterward. Services and the target socket are released
+/// before close. No kernel or callback-field write, connection export, kernel
+/// call, GOT mutation, task-control route, or executable-memory operation is
+/// attempted.
 void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
     CNDPhysicalBluetoothIOUserEthernetSelectorProbeCompletion completion);
 

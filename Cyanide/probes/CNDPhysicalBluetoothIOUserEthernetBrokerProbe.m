@@ -12,12 +12,17 @@
 #import <IOKit/IOKitLib.h>
 
 #include <dlfcn.h>
+#include <errno.h>
 #include <mach/mach.h>
 #include <mach/vm_param.h>
 #include <mach-o/loader.h>
+#include <net/if.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/sockio.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
 
@@ -860,6 +865,9 @@ void CNDPhysicalBluetoothIOUserEthernetBrokerProbeRun(
 #define CND_BT_SELECTOR_CREATE_POLLS 40U
 #define CND_BT_SELECTOR_CLEANUP_POLLS 60U
 #define CND_BT_SELECTOR_POLL_US 50000U
+#define CND_BT_SELECTOR_FLAGS_REQUEST_OFFSET 0x240U
+#define CND_BT_SELECTOR_UNICAST_REQUEST_OFFSET 0x280U
+#define CND_BT_SELECTOR_MULTICAST_REQUEST_OFFSET 0x2c0U
 
 enum {
     CNDPhysicalBluetoothSelectorIOMachPortObjectOffset = 0x20,
@@ -1418,6 +1426,411 @@ static BOOL CNDPhysicalBluetoothSelectorObserveCreatedInterfaceCallback(
     return observed && releaseResult == KERN_SUCCESS;
 }
 
+static int CNDPhysicalBluetoothSelectorRemoteIntResult(uint64_t raw)
+{
+    return (int32_t)(uint32_t)raw;
+}
+
+static BOOL CNDPhysicalBluetoothSelectorRemoteIoctl(
+    int socketFD, unsigned long command, uint64_t requestAddress,
+    uint64_t errnoAddress, NSString *reportPrefix,
+    NSMutableDictionary<NSString *, id> *report,
+    int *resultOut, int *errnoOut)
+{
+    if (resultOut) *resultOut = -1;
+    if (errnoOut) *errnoOut = 0;
+    if (socketFD < 0 || requestAddress == 0 || errnoAddress == 0 ||
+        reportPrefix.length == 0 || report == nil ||
+        !remote_call_current_success()) {
+        return NO;
+    }
+
+    int clearedErrno = 0;
+    BOOL errnoCleared = remote_write(
+        errnoAddress, &clearedErrno, sizeof(clearedErrno));
+    uint64_t rawResult = errnoCleared ? do_remote_call_stable(
+        CND_BT_BROKER_CALL_TIMEOUT_MS, "ioctl",
+        (uint64_t)(uint32_t)socketFD, (uint64_t)command,
+        requestAddress, 0, 0, 0, 0, 0) : UINT64_MAX;
+    BOOL callHealthy = errnoCleared && remote_call_current_success();
+    int result = CNDPhysicalBluetoothSelectorRemoteIntResult(rawResult);
+    int capturedErrno = 0;
+    BOOL errnoCaptured = callHealthy && remote_read(
+        errnoAddress, &capturedErrno, sizeof(capturedErrno));
+
+    report[[reportPrefix stringByAppendingString:@"Command"]] = @(
+        (uint64_t)command);
+    report[[reportPrefix stringByAppendingString:@"RequestAddress"]] =
+        CNDPhysicalBluetoothBrokerHex(requestAddress);
+    report[[reportPrefix stringByAppendingString:@"ErrnoCleared"]] = @(
+        errnoCleared);
+    report[[reportPrefix stringByAppendingString:@"CallHealthy"]] = @(
+        callHealthy);
+    report[[reportPrefix stringByAppendingString:@"Result"]] = @(result);
+    report[[reportPrefix stringByAppendingString:@"Errno"]] = @(
+        capturedErrno);
+    report[[reportPrefix stringByAppendingString:@"ErrnoCaptured"]] = @(
+        errnoCaptured);
+    if (resultOut) *resultOut = result;
+    if (errnoOut) *errnoOut = capturedErrno;
+    return errnoCleared && callHealthy && errnoCaptured;
+}
+
+static BOOL CNDPhysicalBluetoothSelectorConsumeStockCallback(
+    uint64_t remoteScratch, uint64_t expectedRegistryID,
+    NSString *expectedBSDName, uint32_t nonce, pid_t callerPID,
+    NSMutableDictionary<NSString *, id> *report)
+{
+    _Static_assert(
+        CND_BT_SELECTOR_MULTICAST_REQUEST_OFFSET + sizeof(struct ifreq) <=
+            CND_BT_SELECTOR_PAYLOAD_OFFSET,
+        "selector callback requests must not overlap serialized properties");
+
+    report[@"callbackConsumptionAttempted"] = @YES;
+    report[@"callbackConsumptionRunsInsideTarget"] = @YES;
+    report[@"callbackConsumptionTargetProcess"] = @CND_BT_BROKER_PROCESS;
+    report[@"callbackConsumptionCallbackFieldWriteAttempted"] = @NO;
+    report[@"callbackConsumptionKernelWriteAttempted"] = @NO;
+    report[@"callbackConsumptionGlobalFieldWriteAttempted"] = @NO;
+
+    const char *bsdName = expectedBSDName.UTF8String;
+    if (remoteScratch == 0 || remoteScratch == UINT64_MAX ||
+        expectedRegistryID == 0 || bsdName == NULL || bsdName[0] == '\0' ||
+        strlen(bsdName) >= IFNAMSIZ) {
+        report[@"callbackConsumptionPreparationPassed"] = @NO;
+        report[@"callbackConsumptionCleanupComplete"] = @YES;
+        report[@"callbackConsumptionProved"] = @NO;
+        return NO;
+    }
+
+    struct ifreq flagsRequest = {0};
+    struct ifreq unicastRequest = {0};
+    struct ifreq multicastRequest = {0};
+    strlcpy(flagsRequest.ifr_name, bsdName,
+        sizeof(flagsRequest.ifr_name));
+    strlcpy(unicastRequest.ifr_name, bsdName,
+        sizeof(unicastRequest.ifr_name));
+    unicastRequest.ifr_addr.sa_len = sizeof(unicastRequest.ifr_addr);
+    unicastRequest.ifr_addr.sa_family = AF_UNSPEC;
+    uint8_t unicastAddress[6] = {
+        0x02, 0x7e,
+        (uint8_t)(nonce >> 24), (uint8_t)(nonce >> 16),
+        (uint8_t)(nonce >> 8), (uint8_t)nonce,
+    };
+    memcpy(unicastRequest.ifr_addr.sa_data, unicastAddress,
+        sizeof(unicastAddress));
+    multicastRequest = unicastRequest;
+    uint8_t multicastAddress[sizeof(unicastAddress)] = {0};
+    memcpy(multicastAddress, unicastAddress, sizeof(multicastAddress));
+    multicastAddress[0] |= 0x01;
+    memcpy(multicastRequest.ifr_addr.sa_data, multicastAddress,
+        sizeof(multicastAddress));
+
+    BOOL oneBitDifferential =
+        (unicastAddress[0] & 0x01) == 0 &&
+        (multicastAddress[0] & 0x01) == 0x01 &&
+        (uint8_t)(unicastAddress[0] ^ multicastAddress[0]) == 0x01 &&
+        memcmp(&unicastAddress[1], &multicastAddress[1],
+            sizeof(unicastAddress) - 1) == 0;
+    report[@"callbackConsumptionBSDName"] = expectedBSDName;
+    report[@"callbackConsumptionRegistryID"] =
+        CNDPhysicalBluetoothBrokerHex(expectedRegistryID);
+    report[@"callbackConsumptionAddressDifference"] =
+        @"ethernet-multicast-bit-only";
+    report[@"callbackConsumptionOneBitDifferentialExact"] = @(
+        oneBitDifferential);
+    report[@"callbackConsumptionUnicastAddress"] =
+        CNDPhysicalBluetoothSelectorDataHex(
+            [NSData dataWithBytes:unicastAddress
+                length:sizeof(unicastAddress)]);
+    report[@"callbackConsumptionMulticastAddress"] =
+        CNDPhysicalBluetoothSelectorDataHex(
+            [NSData dataWithBytes:multicastAddress
+                length:sizeof(multicastAddress)]);
+    report[@"callbackConsumptionExpectedUnicastErrno"] = @(
+        EADDRNOTAVAIL);
+    report[@"callbackConsumptionExpectedUnicastErrnoName"] =
+        @"EADDRNOTAVAIL";
+    report[@"callbackConsumptionExpectedAbsentErrno"] = @(ENOENT);
+    report[@"callbackConsumptionExpectedAbsentErrnoName"] = @"ENOENT";
+
+    uint64_t flagsRequestAddress =
+        remoteScratch + CND_BT_SELECTOR_FLAGS_REQUEST_OFFSET;
+    uint64_t unicastRequestAddress =
+        remoteScratch + CND_BT_SELECTOR_UNICAST_REQUEST_OFFSET;
+    uint64_t multicastRequestAddress =
+        remoteScratch + CND_BT_SELECTOR_MULTICAST_REQUEST_OFFSET;
+    BOOL requestsWritten = oneBitDifferential &&
+        remote_write(flagsRequestAddress, &flagsRequest,
+            sizeof(flagsRequest)) &&
+        remote_write(unicastRequestAddress, &unicastRequest,
+            sizeof(unicastRequest)) &&
+        remote_write(multicastRequestAddress, &multicastRequest,
+            sizeof(multicastRequest));
+    report[@"callbackConsumptionFlagsRequestAddress"] =
+        CNDPhysicalBluetoothBrokerHex(flagsRequestAddress);
+    report[@"callbackConsumptionUnicastRequestAddress"] =
+        CNDPhysicalBluetoothBrokerHex(unicastRequestAddress);
+    report[@"callbackConsumptionMulticastRequestAddress"] =
+        CNDPhysicalBluetoothBrokerHex(multicastRequestAddress);
+    report[@"callbackConsumptionRequestsWritten"] = @(requestsWritten);
+
+    NSString *beforeIfnet = report[
+        @"createdInterfaceObservationBackingIfnet"];
+    NSString *beforeField = report[
+        @"createdInterfaceObservationCheckMultiField"];
+    NSString *beforeRaw = report[
+        @"createdInterfaceObservationCheckMultiRaw"];
+    NSString *beforeTarget = report[
+        @"createdInterfaceObservationCheckMultiTarget"];
+    BOOL beforeObservationExact =
+        [report[@"createdInterfaceStockCheckMultiObserved"] boolValue] &&
+        [beforeIfnet isKindOfClass:NSString.class] && beforeIfnet.length > 0 &&
+        [beforeField isKindOfClass:NSString.class] && beforeField.length > 0 &&
+        [beforeRaw isKindOfClass:NSString.class] && beforeRaw.length > 0 &&
+        [beforeTarget isKindOfClass:NSString.class] && beforeTarget.length > 0;
+    report[@"callbackConsumptionBeforeObservationExact"] = @(
+        beforeObservationExact);
+    report[@"callbackConsumptionBeforeIfnet"] = beforeIfnet ?: @"";
+    report[@"callbackConsumptionBeforeCheckMultiField"] =
+        beforeField ?: @"";
+    report[@"callbackConsumptionBeforeCheckMultiRaw"] = beforeRaw ?: @"";
+    report[@"callbackConsumptionBeforeCheckMultiTarget"] =
+        beforeTarget ?: @"";
+
+    uint64_t errnoAddress = requestsWritten && beforeObservationExact
+        ? do_remote_call_stable(
+            CND_BT_BROKER_CALL_TIMEOUT_MS, "__error",
+            0, 0, 0, 0, 0, 0, 0, 0)
+        : 0;
+    BOOL errnoAddressResolved = errnoAddress != 0 &&
+        remote_call_current_success();
+    report[@"callbackConsumptionRemoteErrnoAddressResolved"] = @(
+        errnoAddressResolved);
+
+    int socketFD = -1;
+    int socketErrno = 0;
+    BOOL socketCallHealthy = NO;
+    if (errnoAddressResolved) {
+        int zero = 0;
+        BOOL errnoCleared = remote_write(
+            errnoAddress, &zero, sizeof(zero));
+        uint64_t rawSocket = errnoCleared ? do_remote_call_stable(
+            CND_BT_BROKER_CALL_TIMEOUT_MS, "socket",
+            AF_INET, SOCK_DGRAM, 0, 0, 0, 0, 0, 0) : UINT64_MAX;
+        socketCallHealthy = errnoCleared && remote_call_current_success();
+        socketFD = CNDPhysicalBluetoothSelectorRemoteIntResult(rawSocket);
+        if (socketCallHealthy && socketFD < 0) {
+            (void)remote_read(errnoAddress, &socketErrno,
+                sizeof(socketErrno));
+        }
+    }
+    BOOL socketOpened = socketCallHealthy && socketFD >= 0;
+    report[@"callbackConsumptionRemoteSocketCallHealthy"] = @(
+        socketCallHealthy);
+    report[@"callbackConsumptionRemoteSocketFD"] = @(socketFD);
+    report[@"callbackConsumptionRemoteSocketErrno"] = @(socketErrno);
+    report[@"callbackConsumptionRemoteSocketOpened"] = @(socketOpened);
+
+    int flagsBeforeResult = -1;
+    int flagsBeforeErrno = 0;
+    if (socketOpened) report[@"ioctlAttempted"] = @YES;
+    BOOL flagsBeforeCall = socketOpened &&
+        CNDPhysicalBluetoothSelectorRemoteIoctl(
+            socketFD, SIOCGIFFLAGS, flagsRequestAddress, errnoAddress,
+            @"callbackConsumptionFlagsBefore", report,
+            &flagsBeforeResult, &flagsBeforeErrno);
+    struct ifreq flagsBeforeRequest = {0};
+    BOOL flagsBeforeRead = flagsBeforeCall && flagsBeforeResult == 0 &&
+        remote_read(flagsRequestAddress, &flagsBeforeRequest,
+            sizeof(flagsBeforeRequest));
+    BOOL multicastFlagBefore = flagsBeforeRead &&
+        (flagsBeforeRequest.ifr_flags & IFF_MULTICAST) != 0;
+    report[@"callbackConsumptionFlagsBeforeRead"] = @(flagsBeforeRead);
+    report[@"callbackConsumptionInterfaceFlagsBefore"] = @(
+        flagsBeforeRead ? (uint16_t)flagsBeforeRequest.ifr_flags : 0);
+    report[@"callbackConsumptionMulticastFlagBefore"] = @(
+        multicastFlagBefore);
+
+    int unicastAddResult = -1;
+    int unicastAddErrno = 0;
+    BOOL unicastAddAttempted = multicastFlagBefore;
+    if (unicastAddAttempted) {
+        report[@"callbackTriggerAttempted"] = @YES;
+        report[@"callbackInvocationAttempted"] = @YES;
+    }
+    BOOL unicastAddCall = unicastAddAttempted &&
+        CNDPhysicalBluetoothSelectorRemoteIoctl(
+            socketFD, SIOCADDMULTI, unicastRequestAddress, errnoAddress,
+            @"callbackConsumptionUnicastAdd", report,
+            &unicastAddResult, &unicastAddErrno);
+    int unicastDeleteResult = -1;
+    int unicastDeleteErrno = 0;
+    BOOL unicastDeleteCall = unicastAddCall &&
+        CNDPhysicalBluetoothSelectorRemoteIoctl(
+            socketFD, SIOCDELMULTI, unicastRequestAddress, errnoAddress,
+            @"callbackConsumptionUnicastDelete", report,
+            &unicastDeleteResult, &unicastDeleteErrno);
+    int unicastAbsenceResult = unicastDeleteResult;
+    int unicastAbsenceErrno = unicastDeleteErrno;
+    BOOL unicastAbsenceCall = unicastDeleteCall;
+    if (unicastDeleteCall && unicastDeleteResult == 0) {
+        unicastAbsenceCall =
+            CNDPhysicalBluetoothSelectorRemoteIoctl(
+                socketFD, SIOCDELMULTI, unicastRequestAddress, errnoAddress,
+                @"callbackConsumptionUnicastAbsence", report,
+                &unicastAbsenceResult, &unicastAbsenceErrno);
+    }
+    BOOL unicastMembershipAbsent = unicastAbsenceCall &&
+        unicastAbsenceResult == -1 && unicastAbsenceErrno == ENOENT;
+    BOOL unicastBranchExact = unicastAddCall &&
+        unicastAddResult == -1 && unicastAddErrno == EADDRNOTAVAIL &&
+        unicastDeleteCall && unicastDeleteResult == -1 &&
+        unicastDeleteErrno == ENOENT && unicastMembershipAbsent;
+    report[@"callbackConsumptionUnicastMembershipAbsent"] = @(
+        unicastMembershipAbsent);
+    report[@"callbackConsumptionUnicastAddAttempted"] = @(
+        unicastAddAttempted);
+    report[@"callbackConsumptionUnicastBranchExact"] = @(
+        unicastBranchExact);
+
+    int multicastAddResult = -1;
+    int multicastAddErrno = 0;
+    BOOL multicastAddAttempted = unicastMembershipAbsent;
+    BOOL multicastAddCall = multicastAddAttempted &&
+        CNDPhysicalBluetoothSelectorRemoteIoctl(
+            socketFD, SIOCADDMULTI, multicastRequestAddress, errnoAddress,
+            @"callbackConsumptionMulticastAdd", report,
+            &multicastAddResult, &multicastAddErrno);
+    int multicastDeleteResult = -1;
+    int multicastDeleteErrno = 0;
+    BOOL multicastDeleteCall = multicastAddCall &&
+        CNDPhysicalBluetoothSelectorRemoteIoctl(
+            socketFD, SIOCDELMULTI, multicastRequestAddress, errnoAddress,
+            @"callbackConsumptionMulticastDelete", report,
+            &multicastDeleteResult, &multicastDeleteErrno);
+    int multicastAbsenceResult = multicastDeleteResult;
+    int multicastAbsenceErrno = multicastDeleteErrno;
+    BOOL multicastAbsenceCall = multicastDeleteCall;
+    if (multicastDeleteCall && multicastDeleteResult == 0) {
+        multicastAbsenceCall =
+            CNDPhysicalBluetoothSelectorRemoteIoctl(
+                socketFD, SIOCDELMULTI, multicastRequestAddress, errnoAddress,
+                @"callbackConsumptionMulticastAbsence", report,
+                &multicastAbsenceResult, &multicastAbsenceErrno);
+    }
+    BOOL multicastMembershipAbsent = multicastAbsenceCall &&
+        multicastAbsenceResult == -1 && multicastAbsenceErrno == ENOENT;
+    BOOL multicastBranchExact = multicastAddCall &&
+        multicastAddResult == 0 && multicastAddErrno == 0 &&
+        multicastDeleteCall && multicastDeleteResult == 0 &&
+        multicastAbsenceCall && multicastAbsenceResult == -1 &&
+        multicastAbsenceErrno == ENOENT && multicastMembershipAbsent;
+    report[@"callbackConsumptionMulticastMembershipAbsent"] = @(
+        multicastMembershipAbsent);
+    report[@"callbackConsumptionMulticastAddAttempted"] = @(
+        multicastAddAttempted);
+    report[@"callbackConsumptionMulticastBranchExact"] = @(
+        multicastBranchExact);
+
+    BOOL flagsReset = socketOpened && remote_call_current_success() &&
+        remote_write(flagsRequestAddress, &flagsRequest,
+            sizeof(flagsRequest));
+    int flagsAfterResult = -1;
+    int flagsAfterErrno = 0;
+    BOOL flagsAfterCall = flagsReset && socketOpened &&
+        remote_call_current_success() &&
+        CNDPhysicalBluetoothSelectorRemoteIoctl(
+            socketFD, SIOCGIFFLAGS, flagsRequestAddress, errnoAddress,
+            @"callbackConsumptionFlagsAfter", report,
+            &flagsAfterResult, &flagsAfterErrno);
+    struct ifreq flagsAfterRequest = {0};
+    BOOL flagsAfterRead = flagsAfterCall && flagsAfterResult == 0 &&
+        remote_read(flagsRequestAddress, &flagsAfterRequest,
+            sizeof(flagsAfterRequest));
+    BOOL multicastFlagAfter = flagsAfterRead &&
+        (flagsAfterRequest.ifr_flags & IFF_MULTICAST) != 0;
+    BOOL flagsStable = flagsBeforeRead && flagsAfterRead &&
+        flagsBeforeRequest.ifr_flags == flagsAfterRequest.ifr_flags;
+    report[@"callbackConsumptionFlagsAfterRead"] = @(flagsAfterRead);
+    report[@"callbackConsumptionInterfaceFlagsAfter"] = @(
+        flagsAfterRead ? (uint16_t)flagsAfterRequest.ifr_flags : 0);
+    report[@"callbackConsumptionMulticastFlagAfter"] = @(
+        multicastFlagAfter);
+    report[@"callbackConsumptionInterfaceFlagsStable"] = @(flagsStable);
+
+    int socketCloseResult = -1;
+    BOOL socketCloseCallHealthy = NO;
+    if (socketOpened && remote_call_current_success()) {
+        uint64_t rawClose = do_remote_call_stable(
+            CND_BT_BROKER_CALL_TIMEOUT_MS, "close",
+            (uint64_t)(uint32_t)socketFD, 0, 0, 0, 0, 0, 0, 0);
+        socketCloseCallHealthy = remote_call_current_success();
+        socketCloseResult =
+            CNDPhysicalBluetoothSelectorRemoteIntResult(rawClose);
+    }
+    BOOL socketClosed = socketOpened && socketCloseCallHealthy &&
+        socketCloseResult == 0;
+    report[@"callbackConsumptionRemoteSocketCloseCallHealthy"] = @(
+        socketCloseCallHealthy);
+    report[@"callbackConsumptionRemoteSocketCloseResult"] = @(
+        socketCloseResult);
+    report[@"callbackConsumptionRemoteSocketClosed"] = @(socketClosed);
+
+    NSMutableDictionary<NSString *, id> *postObservation =
+        [NSMutableDictionary dictionary];
+    BOOL postObserved =
+        CNDPhysicalBluetoothSelectorObserveCreatedInterfaceCallback(
+            expectedRegistryID, expectedBSDName, callerPID,
+            postObservation);
+    report[@"callbackConsumptionPostObservation"] = postObservation;
+    NSString *afterIfnet = postObservation[
+        @"createdInterfaceObservationBackingIfnet"];
+    NSString *afterField = postObservation[
+        @"createdInterfaceObservationCheckMultiField"];
+    NSString *afterRaw = postObservation[
+        @"createdInterfaceObservationCheckMultiRaw"];
+    NSString *afterTarget = postObservation[
+        @"createdInterfaceObservationCheckMultiTarget"];
+    BOOL ifnetStable = postObserved && [beforeIfnet isEqual:afterIfnet];
+    BOOL fieldStable = postObserved && [beforeField isEqual:afterField];
+    BOOL rawStable = postObserved && [beforeRaw isEqual:afterRaw];
+    BOOL targetStable = postObserved && [beforeTarget isEqual:afterTarget];
+    report[@"callbackConsumptionPostObservationPassed"] = @(postObserved);
+    report[@"callbackConsumptionIfnetStable"] = @(ifnetStable);
+    report[@"callbackConsumptionCheckMultiFieldStable"] = @(fieldStable);
+    report[@"callbackConsumptionCheckMultiRawStable"] = @(rawStable);
+    report[@"callbackConsumptionCheckMultiTargetStable"] = @(targetStable);
+
+    BOOL membershipCleanupComplete =
+        (!unicastAddAttempted || unicastMembershipAbsent) &&
+        (!multicastAddAttempted || multicastMembershipAbsent);
+    BOOL postObservationCleanupComplete =
+        ![postObservation[@"createdInterfaceObservationAttempted"] boolValue] ||
+        [postObservation[
+            @"createdInterfaceObservationServiceReleased"] boolValue];
+    BOOL callbackConsumptionCleanupComplete =
+        membershipCleanupComplete && (!socketOpened || socketClosed) &&
+        postObservationCleanupComplete;
+    BOOL consumptionProved = beforeObservationExact &&
+        oneBitDifferential && socketOpened && multicastFlagBefore &&
+        unicastBranchExact && multicastBranchExact &&
+        multicastFlagAfter && flagsStable && socketClosed && postObserved &&
+        ifnetStable && fieldStable && rawStable && targetStable &&
+        callbackConsumptionCleanupComplete;
+    report[@"callbackConsumptionMembershipCleanupComplete"] = @(
+        membershipCleanupComplete);
+    report[@"callbackConsumptionPostObservationCleanupComplete"] = @(
+        postObservationCleanupComplete);
+    report[@"callbackConsumptionCleanupComplete"] = @(
+        callbackConsumptionCleanupComplete);
+    report[@"callbackConsumptionProved"] = @(consumptionProved);
+    report[@"callbackConsumptionPreparationPassed"] = @(
+        requestsWritten && beforeObservationExact && errnoAddressResolved &&
+        socketOpened && multicastFlagBefore);
+    return consumptionProved;
+}
+
 static BOOL CNDPhysicalBluetoothSelectorAuthorizationGate(
     NSMutableDictionary<NSString *, id> *report)
 {
@@ -1486,10 +1899,10 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
     NSData *macData = [NSData dataWithBytes:mac length:sizeof(mac)];
     NSMutableDictionary<NSString *, id> *report = [@{
         @"schema": @CND_BT_SELECTOR_SCHEMA,
-        @"schemaVersion": @5,
+        @"schemaVersion": @6,
         @"evidenceClass": @"implemented",
         @"claimScope":
-            @"bounded bluetoothd target-resident IOUserEthernet selector-0 interface creation, read-only stock if_check_multi observation, and connection-close teardown only",
+            @"bounded bluetoothd target-resident IOUserEthernet selector-0 interface creation, read-only stock if_check_multi observation, paired stock-callback consumption, and connection-close teardown only",
         @"productType": CNDPhysicalBluetoothBrokerSysctlString("hw.machine"),
         @"productBuildVersion": CNDPhysicalBluetoothBrokerSysctlString(
             "kern.osversion"),
@@ -1524,6 +1937,8 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
         @"kernelReadWriteUsedByRemoteCall": @YES,
         @"kernelCallUsed": @NO,
         @"kcall1Used": @NO,
+        @"callbackConsumptionAttempted": @NO,
+        @"callbackConsumptionProved": @NO,
         @"callbackTriggerAttempted": @NO,
         @"callbackFieldReadOnly": @YES,
         @"callbackFieldWriteAttempted": @NO,
@@ -1955,6 +2370,13 @@ CNDPhysicalBluetoothIOUserEthernetSelectorProbeRunOnce(void)
             controllerCookie, createdBSDName, callerPID, report);
     failureStage = @"stock-callback-observation";
     if (!stockCallbackObserved) goto cleanup;
+
+    BOOL stockCallbackConsumed =
+        CNDPhysicalBluetoothSelectorConsumeStockCallback(
+            remoteScratch, controllerCookie, createdBSDName, nonce,
+            callerPID, report);
+    failureStage = @"stock-callback-consumption";
+    if (!stockCallbackConsumed) goto cleanup;
     failureStage = @"cleanup";
 
 cleanup: {
@@ -2053,20 +2475,27 @@ cleanup: {
             connectionClose == KERN_SUCCESS && interfaceRemovalVerified &&
             serviceRelease == KERN_SUCCESS && scratchUnmap == 0 &&
             destroyResult == 0 && remoteSessionClosed &&
-            callbackObservationCleanupComplete && getpid() == callerPID;
+            callbackObservationCleanupComplete &&
+            (![report[@"callbackConsumptionAttempted"] boolValue] ||
+                [report[@"callbackConsumptionCleanupComplete"] boolValue]) &&
+            getpid() == callerPID;
         BOOL lifecycleProved = effectProved && cleanupComplete;
         BOOL stockCallbackProved = lifecycleProved &&
             [report[@"createdInterfaceStockCheckMultiObserved"] boolValue];
+        BOOL stockCallbackConsumptionProved = stockCallbackProved &&
+            [report[@"callbackConsumptionProved"] boolValue];
         report[@"selectorZeroInterfaceCreationProved"] = @(effectProved);
         report[@"cleanupComplete"] = @(cleanupComplete);
         report[@"bluetoothIOUserEthernetSelectorZeroLifecycleProved"] = @(
             lifecycleProved);
         report[@"bluetoothIOUserEthernetSelectorZeroStockCallbackLifecycleProved"] = @(
             stockCallbackProved);
-        if (stockCallbackProved) {
+        report[@"bluetoothIOUserEthernetSelectorZeroStockCallbackConsumptionLifecycleProved"] = @(
+            stockCallbackConsumptionProved);
+        if (stockCallbackConsumptionProved) {
             report[@"evidenceClass"] = @"physical-proved";
             report[@"result"] =
-                @"physical-bluetooth-iouserethernet-selector-zero-stock-callback-lifecycle-proved";
+                @"physical-bluetooth-iouserethernet-selector-zero-stock-callback-consumption-lifecycle-proved";
             report[@"failureStage"] = @"";
         } else {
             report[@"evidenceClass"] = @"physical-negative";
@@ -2074,6 +2503,12 @@ cleanup: {
                 report[@"result"] = cleanupComplete
                     ? @"failed-remotecall-bootstrap-liveness"
                     : @"failed-remotecall-bootstrap-liveness-cleanup";
+            } else if (stockCallbackProved &&
+                ![report[@"callbackConsumptionProved"] boolValue]) {
+                report[@"result"] =
+                    [report[@"callbackConsumptionCleanupComplete"] boolValue]
+                    ? @"failed-bluetooth-iouserethernet-stock-callback-consumption"
+                    : @"failed-bluetooth-iouserethernet-stock-callback-consumption-cleanup";
             } else if (lifecycleProved &&
                 ![report[@"createdInterfaceStockCheckMultiObserved"]
                     boolValue]) {
@@ -2120,7 +2555,7 @@ void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
             &gCNDPhysicalBluetoothSelectorProbeRunning, 0, 1)) {
         NSDictionary *report = @{
             @"schema": @CND_BT_SELECTOR_SCHEMA,
-            @"schemaVersion": @5,
+            @"schemaVersion": @6,
             @"evidenceClass": @"not-run",
             @"result": @"refused-already-running",
         };
