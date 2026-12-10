@@ -20,40 +20,15 @@
 
 /* Begin PBXFileReference section */
 		AA73F7982F7BC6CB00134C31 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		AA794BC92F828668001F0544 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
 		AAA297772F72D439000B5902 /* Cyanide.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cyanide.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		AAA2982D2F741178000B5902 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB0A9F7E2FBBBE5100C03573 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB1C33802FD7B58E000677B5 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB1C38E32FD7CF8A000677B5 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB222AA92FC36B8A001D5118 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB222C212FC3707B001D5118 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB4112152FB93FB800461945 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB4117392FB9597C00461945 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB45558C2FC7DA4F004466F5 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB45D79F2FD01E4A00076C12 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB45DC7F2FD01F6700076C12 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB45DE262FD022D800076C12 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB5948FE2FC0DFEA006FB8AE /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FB6E0D8C2FD617F8003D17B7 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBA008522FB522840080FFE2 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBA376182FB7FE5600886898 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBAA37D72FB96407003A81C6 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBBF227D2FAE5E7E00AF5849 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBDA75932FCB770D00816DA0 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBE1CB812FC0EA040043E3DA /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBE1D63D2FC239CE0043E3DA /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBE3DA332FD4A45700529B2F /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBEF02242FAC52BF005E14B9 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBEF03482FAC52D5005E14B9 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBFA38382FB68E0600B9F081 /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
-		FBFECAA52FCF1D67006A02BE /* ChOma.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = ChOma.xcodeproj; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		AAA2978E2F72D43A000B5902 /* Exceptions for "Cyanide" folder in "Cyanide" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				IconRedirect/CNDIconRedirectTheme.png,
+				IconRedirect/CNDIconRedirectTheme120.png,
 				Info.plist,
 				tweaks/CNDCCThemingCanary.m,
 				tweaks/CNDCCThemingProbe.m,
@@ -162,13 +137,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AA794BF82F828668001F0544 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 		AAA2976E2F72D439000B5902 = {
 			isa = PBXGroup;
 			children = (
@@ -186,193 +154,11 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AAA298312F741178000B5902 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 		AAA298702F74153F000B5902 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		FB0A9FB02FBBBE5100C03573 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB1C33BF2FD7B58E000677B5 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB1C39222FD7CF8A000677B5 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB222ADB2FC36B8A001D5118 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB222C532FC3707B001D5118 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB4112462FB93FB800461945 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB41176B2FB9597C00461945 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB4555C12FC7DA4F004466F5 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB45D7D52FD01E4A00076C12 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB45DCB52FD01F6700076C12 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB45DE5D2FD022D800076C12 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB5949302FC0DFEA006FB8AE /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FB6E0DC92FD617F8003D17B7 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBA008852FB522840080FFE2 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBA376492FB7FE5600886898 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBAA38092FB96407003A81C6 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBBF22B02FAE5E7E00AF5849 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBDA75C92FCB770D00816DA0 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBE1CBB32FC0EA040043E3DA /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBE1D66F2FC239CE0043E3DA /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBE3DA702FD4A45700529B2F /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBEF02552FAC52BF005E14B9 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBEF03792FAC52D5005E14B9 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBFA386B2FB68E0600B9F081 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		FBFECADC2FCF1D67006A02BE /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -435,114 +221,6 @@
 					ProductGroup = AA73F7C72F7BC6CB00134C31 /* Products */;
 					ProjectRef = AA73F7982F7BC6CB00134C31 /* ChOma.xcodeproj */;
 				},
-				{
-					ProductGroup = FBEF03792FAC52D5005E14B9 /* Products */;
-					ProjectRef = FBEF03482FAC52D5005E14B9 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB41176B2FB9597C00461945 /* Products */;
-					ProjectRef = FB4117392FB9597C00461945 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBE1CBB32FC0EA040043E3DA /* Products */;
-					ProjectRef = FBE1CB812FC0EA040043E3DA /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = AA794BF82F828668001F0544 /* Products */;
-					ProjectRef = AA794BC92F828668001F0544 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB0A9FB02FBBBE5100C03573 /* Products */;
-					ProjectRef = FB0A9F7E2FBBBE5100C03573 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB4112462FB93FB800461945 /* Products */;
-					ProjectRef = FB4112152FB93FB800461945 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB222ADB2FC36B8A001D5118 /* Products */;
-					ProjectRef = FB222AA92FC36B8A001D5118 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB45DE5D2FD022D800076C12 /* Products */;
-					ProjectRef = FB45DE262FD022D800076C12 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB4555C12FC7DA4F004466F5 /* Products */;
-					ProjectRef = FB45558C2FC7DA4F004466F5 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBDA75C92FCB770D00816DA0 /* Products */;
-					ProjectRef = FBDA75932FCB770D00816DA0 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB45D7D52FD01E4A00076C12 /* Products */;
-					ProjectRef = FB45D79F2FD01E4A00076C12 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBA008852FB522840080FFE2 /* Products */;
-					ProjectRef = FBA008522FB522840080FFE2 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBEF02552FAC52BF005E14B9 /* Products */;
-					ProjectRef = FBEF02242FAC52BF005E14B9 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = AAA298312F741178000B5902 /* Products */;
-					ProjectRef = AAA2982D2F741178000B5902 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB1C33BF2FD7B58E000677B5 /* Products */;
-					ProjectRef = FB1C33802FD7B58E000677B5 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBAA38092FB96407003A81C6 /* Products */;
-					ProjectRef = FBAA37D72FB96407003A81C6 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBFA386B2FB68E0600B9F081 /* Products */;
-					ProjectRef = FBFA38382FB68E0600B9F081 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB6E0DC92FD617F8003D17B7 /* Products */;
-					ProjectRef = FB6E0D8C2FD617F8003D17B7 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBFECADC2FCF1D67006A02BE /* Products */;
-					ProjectRef = FBFECAA52FCF1D67006A02BE /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB45DCB52FD01F6700076C12 /* Products */;
-					ProjectRef = FB45DC7F2FD01F6700076C12 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBBF22B02FAE5E7E00AF5849 /* Products */;
-					ProjectRef = FBBF227D2FAE5E7E00AF5849 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB1C39222FD7CF8A000677B5 /* Products */;
-					ProjectRef = FB1C38E32FD7CF8A000677B5 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBE3DA702FD4A45700529B2F /* Products */;
-					ProjectRef = FBE3DA332FD4A45700529B2F /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBE1D66F2FC239CE0043E3DA /* Products */;
-					ProjectRef = FBE1D63D2FC239CE0043E3DA /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB222C532FC3707B001D5118 /* Products */;
-					ProjectRef = FB222C212FC3707B001D5118 /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FB5949302FC0DFEA006FB8AE /* Products */;
-					ProjectRef = FB5948FE2FC0DFEA006FB8AE /* ChOma.xcodeproj */;
-				},
-				{
-					ProductGroup = FBA376492FB7FE5600886898 /* Products */;
-					ProjectRef = FBA376182FB7FE5600886898 /* ChOma.xcodeproj */;
-				},
 			);
 			projectRoot = "";
 			targets = (
@@ -568,40 +246,41 @@
 			files = (
 			);
 			inputFileListPaths = (
+				"$(SRCROOT)/scripts/xpf-inputs.xcfilelist",
 			);
 			inputPaths = (
 			);
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/cyanide-xpf-$(PLATFORM_NAME).stamp",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$PLATFORM_NAME\" = \"iphonesimulator\" ]; then\n    make -C \"$SRCROOT/Cyanide/XPF\" output/iphonesimulator/libxpf.dylib\nelse\n    make -C \"$SRCROOT/Cyanide/XPF\" output/ios/libxpf.dylib\nfi\n";
+			shellScript = "set -e\nif [ \"$PLATFORM_NAME\" = \"iphonesimulator\" ]; then\n    make -C \"$SRCROOT/Cyanide/XPF\" output/iphonesimulator/libxpf.dylib\nelse\n    make -C \"$SRCROOT/Cyanide/XPF\" output/ios/libxpf.dylib\nfi\n/usr/bin/touch \"$SCRIPT_OUTPUT_FILE_0\"\n";
 		};
 		FBC0A0012FD6000000C0A001 /* Copy Simulator XPF */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(SRCROOT)/Cyanide/XPF/output/iphonesimulator/libxpf.dylib",
+				"$(DERIVED_FILE_DIR)/cyanide-xpf-$(PLATFORM_NAME).stamp",
 			);
 			name = "Copy Simulator XPF";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/.cyanide-xpf-copy.stamp",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"$PLATFORM_NAME\" = \"iphonesimulator\" ]; then\n    cp \"$SRCROOT/Cyanide/XPF/output/iphonesimulator/libxpf.dylib\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME/libxpf.dylib\"\nfi\n";
+			shellScript = "set -e\nif [ \"$PLATFORM_NAME\" = \"iphonesimulator\" ]; then\n    cp \"$SRCROOT/Cyanide/XPF/output/iphonesimulator/libxpf.dylib\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME/libxpf.dylib\"\nelse\n    test -f \"$TARGET_BUILD_DIR/$WRAPPER_NAME/libxpf.dylib\"\nfi\n/usr/bin/touch \"$SCRIPT_OUTPUT_FILE_0\"\n";
 		};
 		C1D1C0A12FD6000000C0A001 /* Preserve Exact Icon Redirect Payload */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
@@ -615,6 +294,10 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CNDIconRedirectTheme.png",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CNDIconRedirectTheme@3x.png",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CNDIconRedirectTheme120.png",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CNDIconRedirectTheme@2x.png",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

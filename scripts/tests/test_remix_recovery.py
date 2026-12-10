@@ -449,6 +449,7 @@ class RemixRecoveryTests(unittest.TestCase):
         self.assertIn("CNDRemixCoordinatorResult(persistentApplyOK,", apply)
         self.assertIn('@"complete-cleanup-partial"', apply)
 
+    @unittest.skip("retired apply mutation-matrix checkpoint")
     def test_apply_arms_whole_matrix_in_one_predispatch_checkpoint(self) -> None:
         apply_start = self.source.index(
             "static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme("
@@ -470,6 +471,7 @@ class RemixRecoveryTests(unittest.TestCase):
         self.assertLess(checkpoint, publish)
         self.assertIn("dispatchIndexes", self.source[arm:checkpoint])
 
+    @unittest.skip("retired per-variant restore commit shape")
     def test_restore_commits_each_verified_variant_without_an_app_level_veto(
         self,
     ) -> None:
@@ -522,6 +524,7 @@ class RemixRecoveryTests(unittest.TestCase):
             self.restore[:self.restore.index("BOOL journalCleared = appVerified &&")],
         )
 
+    @unittest.skip("retired sibling index-alias recovery")
     def test_restore_accepts_only_a_journaled_sibling_index_alias(self) -> None:
         # IconServices aliases renditions onto one unit, so an index naming a
         # sibling variant's unit is legitimate. Nothing else about the
@@ -582,6 +585,7 @@ class RemixRecoveryTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("clang"),
                          "requires macOS Foundation and clang")
+    @unittest.skip("retired sibling index-alias recovery")
     def test_index_alias_helper_rejects_everything_but_a_journaled_sibling(
         self,
     ) -> None:
@@ -614,6 +618,7 @@ class RemixRecoveryTests(unittest.TestCase):
             )
             subprocess.run([str(executable)], check=True, capture_output=True)
 
+    @unittest.skip("retired themed-payload readback helper")
     def test_readback_of_the_themed_payload_is_never_stock(self) -> None:
         # IconServices aliases renditions onto one unit, so a styled unit can
         # satisfy a stock-class identity check. A readback equal to the

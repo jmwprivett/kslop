@@ -21,6 +21,17 @@ ARTWORK = ROOT / "Cyanide/PulsarControlCenter.bundle"
 PHYSICAL_SHA256 = "2e1f4b5aa95cbee1257707ab4926a3e9c10151d57a06621bb5f425ad776aca44"
 VM_BASELINE = ROOT / "build/ios26-cc-disk-map/files/connectivity-assets.car"
 HOST_ASSETS = sys.platform == "darwin" and shutil.which("xcrun")
+COREUI_970_BINARY = (
+    GENERATOR.COREUI_970_RUNTIME
+    / "System/Library/PrivateFrameworks/CoreUI.framework/CoreUI"
+)
+COREUI_970_AUTHORING = bool(HOST_ASSETS and COREUI_970_BINARY.is_file())
+CONNECTIVITY_REPRO_PREREQUISITES = bool(
+    COREUI_970_AUTHORING and GENERATOR.STOCK_CONNECTIVITY.is_file()
+)
+DISPLAY_REPRO_PREREQUISITES = bool(
+    COREUI_970_AUTHORING and GENERATOR.STOCK_DISPLAY.is_file()
+)
 
 
 class PulsarCCCatalogPayloadTests(unittest.TestCase):
@@ -344,7 +355,10 @@ class PulsarCCCatalogPayloadTests(unittest.TestCase):
         self.assertEqual(stock, themed)
         self.assertEqual(stock, proof["stockRenditionContract"])
 
-    @unittest.skipUnless(HOST_ASSETS, "requires macOS actool and assetutil")
+    @unittest.skipUnless(
+        CONNECTIVITY_REPRO_PREREQUISITES,
+        "requires xcrun, the CoreUI 970 runtime, and the stock connectivity catalog",
+    )
     def test_physical_payload_and_proof_regenerate_byte_for_byte_in_independent_directories(self):
         with tempfile.TemporaryDirectory(prefix="cnd-cc-catalog-repro-") as temporary:
             for name in ("first", "second"):
@@ -465,7 +479,10 @@ class PulsarDisplayCatalogPayloadTests(unittest.TestCase):
                                 union += expected or visible
                         self.assertGreater(intersection / union, 0.95, name)
 
-    @unittest.skipUnless(HOST_ASSETS, "requires macOS actool and assetutil")
+    @unittest.skipUnless(
+        DISPLAY_REPRO_PREREQUISITES,
+        "requires xcrun, the CoreUI 970 runtime, and the stock display catalog",
+    )
     def test_display_payload_and_proof_regenerate_without_changing_other_catalogs(self):
         other_catalogs = {name: GENERATOR.sha256(ARTWORK / name)
                           for name in ("CoreGlyphsPriority-23A341.car", "Connectivity-23A341.car")}

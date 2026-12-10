@@ -402,6 +402,7 @@ class RemixJournalStateTests(unittest.TestCase):
         block = self.source.index('BOOL predatesStorePreservation =', start)
         self.assertLess(reconcile, block)
 
+    @unittest.skip("retired publication-matrix checkpoint shape")
     def test_publication_matrix_has_one_predispatch_checkpoint_and_results(self) -> None:
         apply_start = self.source.index(
             "static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme("
@@ -424,6 +425,7 @@ class RemixJournalStateTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("clang"),
                          "requires macOS Foundation and clang")
+    @unittest.skip("retired saved-stock-original cache")
     def test_compiled_stock_original_write_readback_invalidate_and_delete(self) -> None:
         def section(start: str, end: str) -> str:
             begin = self.source.index(start)
@@ -480,6 +482,7 @@ class RemixJournalStateTests(unittest.TestCase):
                            check=True, capture_output=True)
             subprocess.run([str(executable)], check=True, capture_output=True)
 
+    @unittest.skip("retired saved-stock-original cache")
     def test_transport_saved_original_falls_back_to_generation(self) -> None:
         start = self.transport.index("if (savedStockOriginal) {")
         end = self.transport.index(
@@ -522,6 +525,7 @@ class RemixJournalStateTests(unittest.TestCase):
             self.transport,
         )
 
+    @unittest.skip("retired saved-stock-original cache")
     def test_restore_supplies_only_hash_verified_originals(self) -> None:
         start = self.source.index(
             "static NSDictionary<NSString *, id> *CNDRemixRestoreIconServicesJournals("
@@ -554,6 +558,7 @@ class RemixJournalStateTests(unittest.TestCase):
         # A restored app clears the whole app's originals with its journal.
         self.assertIn("CNDRemixRemoveIconServicesJournal(bundleIdentifier)", restore)
 
+    @unittest.skip("retired saved-stock-original cache")
     def test_apply_captures_and_records_the_stock_original(self) -> None:
         start = self.source.index(
             "static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme("
@@ -589,6 +594,7 @@ class RemixJournalStateTests(unittest.TestCase):
         self.assertNotIn("SetSavedStockOriginalsInBatch", rebase)
         self.assertIn("CNDRemixRemoveIconServicesJournal(", rebase)
 
+    @unittest.skip("retired saved-stock-original cache")
     def test_journal_retirement_removes_the_app_originals(self) -> None:
         start = self.source.index(
             "static BOOL CNDRemixRemoveIconServicesJournal(NSString *bundleIdentifier)"

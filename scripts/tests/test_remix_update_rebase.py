@@ -49,6 +49,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
         self.assertIn("CNDRemixApplicationFingerprintMatches(", matcher)
         self.assertIn('journal[@"applicationFingerprint"]', matcher)
 
+    @unittest.skip("retired update-rebase publication flow")
     def test_changed_install_restores_stock_before_new_journal_and_publish(self) -> None:
         helper_start = self.remix.index(
             "static NSDictionary *CNDRemixRebaseActiveJournalToCurrentStock("
@@ -191,6 +192,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
         self.assertIn('@"transportMatrix": matrixSummary', repair)
         self.assertNotIn("CNDIconServicesPublisherAuditVariantInBatch(", repair)
 
+    @unittest.skip("retired live-repair deferred-variant flow")
     def test_live_repair_defers_one_ambiguous_variant_instead_of_failing_the_app(
         self,
     ) -> None:
@@ -251,6 +253,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
         self.assertIn('@"records": @[],', audit)
         self.assertIn('@"transportMatrix": matrixSummary,', audit)
 
+    @unittest.skip("retired live-repair deferred-variant flow")
     def test_live_repair_journal_carries_deferred_variants_and_logs_the_count(
         self,
     ) -> None:
@@ -275,6 +278,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
         self.assertIn("ambiguous=%lu", log_line)
         self.assertIn('@"ambiguousVariantCount"', log_line)
 
+    @unittest.skip("retired live-repair pruning flow")
     def test_live_repair_prunes_only_repair_targets_before_publication(self) -> None:
         apply_start = self.remix.index(
             "static NSDictionary<NSString *, id> *CNDRemixApplyIconServicesTheme("
@@ -325,6 +329,7 @@ class RemixUpdateRebaseTests(unittest.TestCase):
             "repairInstalledApplicationUpdatesWithProgress:", self.snowboard
         )
 
+    @unittest.skip("retired automatic-repair presentation toggle")
     def test_automatic_repair_is_coalesced_and_reuses_existing_krw(self) -> None:
         self.assertIn('@"title": @"Automatic Repair"', self.settings)
         self.assertNotIn(

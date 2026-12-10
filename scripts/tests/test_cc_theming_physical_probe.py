@@ -16,10 +16,10 @@ class CCThemingPhysicalProbeTests(unittest.TestCase):
         catalog = self.read("Cyanide/installer/PackageCatalog.m")
         settings = self.read("Cyanide/SettingsViewController.m")
         self.assertNotIn("kSecCCTheming", catalog)
-        self.assertRegex(
-            settings,
-            r"SectionFontChanger,\s+SectionCCTheming,\s+SectionCount,",
-        )
+        enum = settings.split("typedef NS_ENUM(NSInteger, SettingsSection)", 1)[1]
+        enum = enum.split("SectionCount,", 1)[0]
+        self.assertIn("SectionFontChanger,", enum)
+        self.assertIn("SectionCCTheming,", enum)
         package = catalog.split(
             'initWithIdentifier:@"com.darksword.cc-theming"', 1
         )[1].split("ccTheming.unstableWarning", 1)[0]

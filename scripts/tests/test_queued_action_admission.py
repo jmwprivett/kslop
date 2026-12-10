@@ -191,7 +191,8 @@ class QueuedActionAdmissionTests(unittest.TestCase):
         self.assertIn("CNDQueuedSnowBoardRemixAction(NO", selection)
         self.assertIn('settings_run_snowboard_remix_operation(\n'
                       '                    @"Manual Icon Fix", YES', selection)
-        self.assertIn("[CNDSnowBoardRemix applyIconFixes]", selection)
+        self.assertIn("[CNDSnowBoardRemix\n"
+                      "                        applyIconFixesIndependently]", selection)
         self.assertNotIn("CNDQueuedTransparencyFixAction", selection)
         self.assertNotIn("CNDQueuedSpringBoardFixesAction", selection)
         self.assertNotIn("CNDQueuedSpotlightFixesAction", selection)

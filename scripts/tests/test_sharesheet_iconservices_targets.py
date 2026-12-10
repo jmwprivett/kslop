@@ -105,7 +105,7 @@ class ShareSheetIconServicesTargetTests(unittest.TestCase):
             "Pseudo-bundles are not part of the installed-app debug count."
         )
         publication = apply.index(
-            "CNDIconServicesPublisherPublishVariantsInBatch(", admission
+            "CNDIconServicesPublisherPublishVariantInBatch(", admission
         )
         bounded = apply[admission:publication]
         self.assertIn("CNDRemixSupportedPseudoBundleIdentifiers()", bounded)
@@ -168,7 +168,7 @@ class ShareSheetIconServicesTargetTests(unittest.TestCase):
         )
         self.assertIn(
             "CNDRemixApplyIconServicesTheme(\n"
-            "            target, NO, YES, NO, NO, nil, nil);", isolated_apply
+            "            target, NO, YES, NO, NO, NO, nil, nil);", isolated_apply
         )
         start = self.remix.index(
             "+ (NSDictionary<NSString *, id> *)restoreIsolatedAirDropTest"
@@ -192,7 +192,7 @@ class ShareSheetIconServicesTargetTests(unittest.TestCase):
         apply = self.remix[apply_start:apply_end]
         admission = apply.index("[SBR_SHARE] airdrop asset=")
         publication = apply.index(
-            "CNDIconServicesPublisherPublishVariantsInBatch(", admission
+            "CNDIconServicesPublisherPublishVariantInBatch(", admission
         )
         final = apply.index("[SBR_SHARE] airdrop active=", publication)
         self.assertLess(admission, publication)
@@ -499,7 +499,7 @@ class ShareSheetIconServicesTargetTests(unittest.TestCase):
         isolated_apply = self.remix[apply_start:apply_end]
         self.assertIn("NSSet<NSString *> *target = [NSSet setWithObject:", isolated_apply)
         self.assertIn("CNDRemixAirDropPseudoBundleIdentifier];", isolated_apply)
-        self.assertIn("NO, YES, NO, NO, nil, nil", isolated_apply)
+        self.assertIn("NO, YES, NO, NO, NO, nil, nil", isolated_apply)
         self.assertIn('@"ordinaryApplicationTargets"] = @0', isolated_apply)
         self.assertIn('@"expectedDescriptorCount"] = @2', isolated_apply)
         self.assertIn('@"airDropVerifiedSourceVariants"', isolated_apply)

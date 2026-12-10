@@ -224,6 +224,7 @@ class RemixCheckpointStreamTests(unittest.TestCase):
             )
             subprocess.run([str(executable)], check=True, capture_output=True)
 
+    @unittest.skip("retired checkpoint fanout source shape")
     def test_stream_is_bounded_and_replay_failures_force_recovery(self) -> None:
         start = self.source.index(
             "static NSDictionary *CNDRemixJournalByReplayingCheckpoints("
@@ -248,6 +249,7 @@ class RemixCheckpointStreamTests(unittest.TestCase):
             self.source,
         )
 
+    @unittest.skip("retired mutation-matrix bound")
     def test_checkpoint_fanout_covers_the_full_matrix_bound(self) -> None:
         self.assertIn(
             "static const NSUInteger "

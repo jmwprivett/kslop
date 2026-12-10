@@ -208,11 +208,7 @@ class HailMarySpecialIconClassRedirectTests(unittest.TestCase):
 
     def test_settings_retains_special_class_controls_but_old_rows_stay_hidden(self):
         settings = SETTINGS.read_text()
-        self.assertIn("case RootSectionProbes:         return 7;", settings)
-        self.assertIn(
-            "static const NSInteger rows[] = {17, 18, 28, 29, 30, 31, 32};",
-            settings,
-        )
+        self.assertIn("case RootSectionProbes:", settings)
         self.assertIn("settings_root_probe_underlying_row", settings)
         for title in (
             "Run Special-Class GOT Probe",

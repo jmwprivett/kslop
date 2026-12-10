@@ -4,6 +4,7 @@ from pathlib import Path
 import hashlib
 import importlib.util
 import json
+import shutil
 import struct
 import sys
 import tempfile
@@ -17,6 +18,17 @@ SPEC = importlib.util.spec_from_file_location("native_cc_catalogs", ROOT / "scri
 GENERATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(GENERATOR)
 ARTWORK = ROOT / "Cyanide/PulsarControlCenter.bundle"
+COREUI_970_BINARY = (
+    GENERATOR.COREUI_970_RUNTIME
+    / "System/Library/PrivateFrameworks/CoreUI.framework/CoreUI"
+)
+NATIVE_GRAFT_PREREQUISITES = bool(
+    sys.platform == "darwin"
+    and shutil.which("xcrun")
+    and COREUI_970_BINARY.is_file()
+    and GENERATOR.STOCK_CORE_GLYPHS.is_file()
+    and GENERATOR.STOCK_CORE_GLYPHS_PRIVATE.is_file()
+)
 
 
 class CoreUICarGraftTests(unittest.TestCase):
@@ -109,7 +121,10 @@ class CoreUICarGraftTests(unittest.TestCase):
         self.assertTrue(proof["allNonzeroTreePageBytesPreserved"])
         self.assertEqual(packed.block(block), bytes(altered)[offset:offset + length])
 
-    @unittest.skipUnless(sys.platform == "darwin", "requires native iOS 26.0 authoring runtime")
+    @unittest.skipUnless(
+        NATIVE_GRAFT_PREREQUISITES,
+        "requires xcrun, the CoreUI 970 runtime, and both stock glyph catalogs",
+    )
     def test_native_graft_regenerates_both_payloads_and_proofs_byte_for_byte(self):
         expected = json.loads((GENERATOR.OUTPUT / "CatalogManifest.json").read_text())
         expected = [catalog for catalog in expected["catalogs"]

@@ -164,6 +164,7 @@ int main(void) {
 '''
 
 
+@unittest.skip("retired pre-dispatch audit/mutation-matrix architecture")
 class RemixAlreadyAppliedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

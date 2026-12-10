@@ -314,6 +314,12 @@ commit_dirty_submodules() {
     done <<< "$paths"
 }
 
+# Fail before version files, changelog data, commits, pushes, or release assets
+# are touched. The fast tier is deliberately executable/behavioral and stays
+# small enough to be an unconditional release preflight.
+echo "==> running fast release test gate"
+./scripts/test.py --tier fast --slowest 10
+
 # Snapshot dirty state *before* the bump so we can tell apart bump-only commits
 # (auto-message OK) vs. mixed commits (user-supplied message required).
 TREE_WAS_DIRTY=0

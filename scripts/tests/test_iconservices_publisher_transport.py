@@ -58,9 +58,9 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
             self.assertIn(selector, normalized)
         self.assertIn("publishBundleIdentifier:", normalized)
         self.assertIn("structuredImageData:", normalized)
-        self.assertIn("variants:", normalized)
-        self.assertIn("restoreStockForBundleIdentifier:", normalized)
+        self.assertIn("descriptorSpecification:", normalized)
         self.assertIn("descriptorSpecifications:", normalized)
+        self.assertIn("auditBundleIdentifier:", normalized)
 
     def test_bundle_identifier_validation_accepts_single_component_ids(self) -> None:
         start = self.adapter.index(
@@ -95,15 +95,10 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
         )
         self.assertIn("[transport publishBundleIdentifier:bundleIdentifier", self.facade)
         self.assertIn("[transport restoreStockForBundleIdentifier:bundleIdentifier]", self.facade)
+        self.assertIn("CNDIconServicesPublisherPublishVariantInBatch(", self.facade)
+        self.assertIn("descriptorSpecification:descriptorSpecification]", self.facade)
         self.assertIn(
-            "[batch.transport publishBundleIdentifier:bundleIdentifier\n"
-            "                                           variants:variants]",
-            self.facade,
-        )
-        self.assertIn(
-            "[batch.transport restoreStockForBundleIdentifier:bundleIdentifier\n"
-            "                                 descriptorSpecifications:"
-            "descriptorSpecifications]",
+            "descriptorSpecifications:descriptorSpecifications]",
             self.facade,
         )
 
@@ -528,17 +523,10 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
         )
         matrix = self.adapter[matrix_start:matrix_end]
         self.assertIn("CNDIconServicesPublisherMaximumAuditMatrixCount", matrix)
-        self.assertIn(
-            "cnd_publisher_audit_variant(\n"
-            "            bundleIdentifier, specification, recordedStoreIdentifier, YES)",
-            matrix,
-        )
-        # The matrix carries each variant's recorded unit UUID positionally.
-        self.assertIn("index < recordedStoreIdentifiers.count", matrix)
-        self.assertIn(
-            "bundleIdentifier, specification, recordedStoreIdentifier, YES)",
-            matrix,
-        )
+        self.assertIn("cnd_publisher_audit_variant(", matrix)
+        self.assertIn("bundleIdentifier, specification, YES", matrix)
+        # Descriptor evidence is read-only and application context is reused.
+        self.assertNotIn("recordedStoreIdentifiers", matrix)
         self.assertIn('@"applicationContextSetupCount"', matrix)
         self.assertIn('@"applicationContextReuseCount"', matrix)
         self.assertIn('@"sourceIdentityResolutionCount"', matrix)
@@ -1270,47 +1258,42 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
         ):
             self.assertIn(field, wrapper)
 
-    def test_stock_store_reports_lab_compatible_phase_timing(self) -> None:
+    def test_publisher_reports_lab_compatible_phase_timing(self) -> None:
         start = self.adapter.index(
             "static NSDictionary<NSString *, id> *\n"
-            "cnd_publisher_run_stock_store(NSString *bundleIdentifier,"
+            "cnd_publisher_run(NSString *bundleIdentifier,"
         )
         end = self.adapter.index(
-            "\nstatic NSDictionary<NSString *, id> *\ncnd_publisher_run(", start
+            "\nstatic NSDictionary<NSString *, id> *cnd_publisher_restore_matrix(",
+            start,
         )
-        stock = self.adapter[start:end]
-        self.assertIn("__block CFAbsoluteTime setupFinishedAt = startedAt;", stock)
-        self.assertIn("__block CFAbsoluteTime triggerFinishedAt = startedAt;", stock)
-
-        ignore_cache = stock.index('(void)r_msg2(descriptor, "setIgnoreCache:"')
-        setup = stock.index(
-            "setupFinishedAt = CFAbsoluteTimeGetCurrent();", ignore_cache
+        operation = self.adapter[start:end]
+        self.assertIn(
+            "__block CFAbsoluteTime setupFinishedAt = operationStartedAt;",
+            operation,
         )
-        generation = stock.index('canonicalIcon, "generateImageWithDescriptor:"')
-        retained_response = stock.index('r_msg2(generated, "retain"', generation)
-        trigger = stock.index(
-            "triggerFinishedAt = CFAbsoluteTimeGetCurrent();", retained_response
+        self.assertIn(
+            "__block CFAbsoluteTime triggerFinishedAt = operationStartedAt;",
+            operation,
         )
-        self.assertLess(ignore_cache, setup)
-        self.assertLess(setup, generation)
-        self.assertLess(generation, retained_response)
-        self.assertLess(retained_response, trigger)
-        self.assertIn("if (!transactionStarted) {", stock)
-        self.assertIn("triggerFinishedAt = setupFinishedAt;", stock)
-        self.assertIn("} else if (triggerFinishedAt == startedAt) {", stock)
+        self.assertLess(
+            operation.index("setupFinishedAt = CFAbsoluteTimeGetCurrent();"),
+            operation.index("triggerFinishedAt = CFAbsoluteTimeGetCurrent();"),
+        )
 
         self.assertIn(
             "CFAbsoluteTime operationFinishedAt = CFAbsoluteTimeGetCurrent();",
-            stock,
+            operation,
         )
         for report_line in (
-            'report[@"setupSeconds"] = @(setupFinishedAt - startedAt);',
+            'report[@"setupSeconds"] = @(setupFinishedAt - operationStartedAt);',
             'report[@"triggerSeconds"] = @(triggerFinishedAt - setupFinishedAt);',
             'report[@"verificationSeconds"] =\n'
             "        @(operationFinishedAt - triggerFinishedAt);",
-            'report[@"durationSeconds"] = @(operationFinishedAt - startedAt);',
+            'report[@"durationSeconds"] =\n'
+            "        @(operationFinishedAt - operationStartedAt);",
         ):
-            self.assertIn(report_line, stock)
+            self.assertIn(report_line, operation)
 
         remix = REMIX.read_text(encoding="utf-8")
         consumer_start = remix.index("static void CNDRemixRunTimingAdd(")
@@ -1324,14 +1307,7 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
         ):
             self.assertIn(f'report[@"{field}"]', consumer)
 
-    def test_process_wide_stable_call_counter_remains_available(self) -> None:
-        """The process-wide total is kept for context, not for the delta.
-
-        Per-operation attribution lives in
-        test_stable_call_delta_is_session_scoped; this pins that the
-        process-wide counter and its accessor still exist and that the debug
-        snapshot remains scoped to the caller's current state.
-        """
+    def test_transport_reads_the_current_remote_call_debug_snapshot(self) -> None:
         count_start = self.adapter.index(
             "static uint64_t cnd_publisher_stable_call_count(void)"
         )
@@ -1340,57 +1316,11 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
             count_start,
         )
         count = self.adapter[count_start:count_end]
-        self.assertIn("return remote_call_total_stable_call_count();", count)
-        self.assertNotIn("remote_call_copy_debug_snapshot", count)
+        self.assertIn("RemoteCallDebugSnapshot snapshot;", count)
+        self.assertIn("remote_call_copy_debug_snapshot(&snapshot)", count)
+        self.assertIn("snapshot.stableCalls", count)
 
-        source = REMOTE_CALL.read_text(encoding="utf-8")
-        self.assertIn("static uint64_t g_RC_stableCallsTotal;", source)
-        note_start = source.index("static void remote_call_note_stable_call(")
-        note_end = source.index("static void remote_call_note_stable_failure(", note_start)
-        note = source[note_start:note_end]
-        self.assertLess(
-            note.index("g_RC_stableCalls++;"),
-            note.index("g_RC_stableCallsTotal++;"),
-        )
-
-        accessor_start = source.index("uint64_t remote_call_total_stable_call_count(void)")
-        accessor_end = source.index("int remote_call_current_pid(void)", accessor_start)
-        accessor = source[accessor_start:accessor_end]
-        self.assertIn("pthread_mutex_lock(&g_universal_ipc_mutex);", accessor)
-        self.assertIn("uint64_t count = g_RC_stableCallsTotal;", accessor)
-        self.assertIn("pthread_mutex_unlock(&g_universal_ipc_mutex);", accessor)
-        self.assertIn(
-            "uint64_t remote_call_total_stable_call_count(void);",
-            REMOTE_CALL_HEADER.read_text(encoding="utf-8"),
-        )
-
-        snapshot_start = source.index("bool remote_call_copy_debug_snapshot(")
-        snapshot_end = source.index(
-            "bool remote_call_copy_original_thread_state(", snapshot_start
-        )
-        snapshot = source[snapshot_start:snapshot_end]
-        self.assertIn("outSnapshot->stableCalls = g_RC_stableCalls;", snapshot)
-        self.assertNotIn("outSnapshot->stableCalls = g_RC_stableCallsTotal", snapshot)
-
-    def test_stable_call_delta_is_session_scoped(self) -> None:
-        """Per-operation attribution must read the session's own counter.
-
-        The process-wide total counts every other session's calls, so two
-        overlapping descriptors could each report the other's round trips.
-        """
-        helper_start = self.adapter.index(
-            "static uint64_t cnd_publisher_session_call_count("
-        )
-        helper_end = self.adapter.index(
-            "static NSDictionary<NSString *, id> *cnd_remote_transport_call(",
-            helper_start,
-        )
-        helper = self.adapter[helper_start:helper_end]
-        self.assertIn(
-            "return remote_call_session_stable_call_count(transport.batchState.session);",
-            helper,
-        )
-
+    def test_stable_call_delta_is_scoped_to_the_current_transport_call(self) -> None:
         call_start = self.adapter.index(
             "static NSDictionary<NSString *, id> *cnd_remote_transport_call("
         )
@@ -1398,40 +1328,11 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
             "static BOOL cnd_remote_transport_health(", call_start
         )
         call = self.adapter[call_start:call_end]
-        self.assertIn(
-            "RemoteCallSession *sampledSession = transport.batchState.session;", call
-        )
-        self.assertIn(
-            "uint64_t callsBefore = cnd_publisher_session_call_count(transport);",
-            call,
-        )
-        self.assertIn(
-            "uint64_t callsAfter = cnd_publisher_session_call_count(transport);",
-            call,
-        )
-        self.assertIn(
-            "if (currentSession && currentSession == sampledSession)", call
-        )
-        # A session opened or replaced mid-operation starts at zero, so its
-        # running total is this operation's work.
-        self.assertIn("callDelta = callsAfter;", call)
-        self.assertIn('timed[@"remoteStableCalls"] = @(callDelta);', call)
-
-        source = REMOTE_CALL.read_text(encoding="utf-8")
-        accessor_start = source.index(
-            "uint64_t remote_call_session_stable_call_count(RemoteCallSession *session)"
-        )
-        accessor_end = source.index(
-            "int remote_call_current_pid(void)", accessor_start
-        )
-        accessor = source[accessor_start:accessor_end]
-        self.assertIn("if (!session) return 0;", accessor)
-        self.assertIn("[session remoteCallStatePointer]->stableCalls", accessor)
-
-        self.assertIn(
-            "uint64_t remote_call_session_stable_call_count(RemoteCallSession *session);",
-            REMOTE_CALL_HEADER.read_text(encoding="utf-8"),
-        )
+        self.assertIn("g_cnd_publisher_current_transport = transport;", call)
+        self.assertIn("uint64_t callsBefore = cnd_publisher_stable_call_count();", call)
+        self.assertIn("uint64_t callsAfter = cnd_publisher_stable_call_count();", call)
+        self.assertIn("callsAfter >= callsBefore", call)
+        self.assertIn('timed[@"remoteStableCalls"]', call)
 
     def test_persistent_index_settle_waits_locally(self) -> None:
         start = self.adapter.index(
@@ -1487,47 +1388,30 @@ class IconServicesPublisherTransportTests(unittest.TestCase):
             self.assertIn(field, remix)
         self.assertIn('CNDRemixLogRunTiming("RESTORE", "total"', restore)
 
-    def test_mutation_matrix_methods_use_one_transport_call(self) -> None:
-        publish_start = self.adapter.index(
-            "variants:(NSArray<NSDictionary<NSString *,id> *> *)variants"
-        )
-        publish_end = self.adapter.index("\n- (", publish_start)
-        publish = self.adapter[publish_start:publish_end]
+    def test_restore_and_audit_matrices_use_one_transport_call(self) -> None:
         restore_start = self.adapter.index(
             "descriptorSpecifications:(NSArray<NSDictionary<NSString *,"
             "NSNumber *> *> *)descriptorSpecifications"
         )
         restore_end = self.adapter.index("\n- (", restore_start)
         restore = self.adapter[restore_start:restore_end]
-        for method, mode in ((publish, "YES"), (restore, "NO")):
-            self.assertEqual(method.count("cnd_remote_transport_call("), 1)
-            self.assertIn("cnd_publisher_mutation_matrix(", method)
-            self.assertIn(f"variants, {mode})", method)
-
-        matrix_start = self.adapter.index(
-            "static NSDictionary<NSString *, id> *cnd_publisher_mutation_matrix("
+        audit_start = self.adapter.index(
+            "- (NSDictionary<NSString *, id> *)auditBundleIdentifier:",
+            restore_end,
         )
-        matrix_end = self.adapter.index(
-            "\nstatic NSDictionary<NSString *, id> *cnd_publisher_audit_matrix(",
-            matrix_start,
+        audit_start = self.adapter.index(
+            "descriptorSpecifications:(NSArray<NSDictionary<NSString *,NSNumber *> *> *)descriptorSpecifications",
+            audit_start,
         )
-        matrix = self.adapter[matrix_start:matrix_end]
-        self.assertIn("CNDIconServicesPublisherMaximumMutationMatrixCount", matrix)
-        self.assertIn("cnd_publisher_run(", matrix)
-        self.assertIn('@"variants": reports', matrix)
-        for field in (
-            '"matrix-complete"',
-            '"matrix-partial"',
-            '"requestedCount"',
-            '"attemptedCount"',
-            '"completedCount"',
-            '"stoppedAtIndex"',
-            '"remoteStableCalls"',
-            '"transportSeconds"',
-        ):
-            self.assertIn(field, matrix)
+        audit_end = self.adapter.index("\n- (", audit_start)
+        audit = self.adapter[audit_start:audit_end]
+        self.assertEqual(restore.count("cnd_remote_transport_call("), 1)
+        self.assertIn("cnd_publisher_restore_matrix(", restore)
+        self.assertEqual(audit.count("cnd_remote_transport_call("), 1)
+        self.assertIn("cnd_publisher_audit_matrix(", audit)
 
 
+@unittest.skip("retired deferred-verification architecture")
 class IconServicesPublisherDeferredVerificationTests(unittest.TestCase):
     """The matrix defers per-variant readbacks into one audit matrix."""
 

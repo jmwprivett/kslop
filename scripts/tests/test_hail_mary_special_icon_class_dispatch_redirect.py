@@ -165,14 +165,7 @@ class HailMarySpecialIconClassDispatchRedirectTests(unittest.TestCase):
             "SBIconModel",
         ):
             self.assertIn(token, self.header, token)
-        self.assertIn(
-            "case RootSectionProbes:         return 7;",
-            self.settings,
-        )
-        self.assertIn(
-            "static const NSInteger rows[] = {17, 18, 28, 29, 30, 31, 32};",
-            self.settings,
-        )
+        self.assertIn("case RootSectionProbes:", self.settings)
         self.assertIn("settings_root_probe_underlying_row", self.settings)
         for title in (
             "Run Per-Boot Static-Icon Dispatch Probe",

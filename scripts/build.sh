@@ -36,25 +36,22 @@ fi
 mkdir -p build
 
 echo "==> xcodebuild ($SCHEME / $CONFIG / $SDK)"
-xcodebuild \
-    -project "$PROJECT" \
-    -scheme "$SCHEME" \
-    -sdk "$SDK" \
-    -configuration "$CONFIG" \
-    -derivedDataPath "$DERIVED" \
-    CODE_SIGNING_ALLOWED=NO \
-    ${XCODEBUILD_EXTRA[@]+"${XCODEBUILD_EXTRA[@]}"} \
-    build \
-    | xcbeautify --quiet 2>/dev/null \
-    || xcodebuild \
-         -project "$PROJECT" \
-         -scheme "$SCHEME" \
-         -sdk "$SDK" \
-         -configuration "$CONFIG" \
-         -derivedDataPath "$DERIVED" \
-         CODE_SIGNING_ALLOWED=NO \
-         ${XCODEBUILD_EXTRA[@]+"${XCODEBUILD_EXTRA[@]}"} \
-         build
+XCODEBUILD_COMMAND=(
+    xcodebuild
+    -project "$PROJECT"
+    -scheme "$SCHEME"
+    -sdk "$SDK"
+    -configuration "$CONFIG"
+    -derivedDataPath "$DERIVED"
+    CODE_SIGNING_ALLOWED=NO
+    ${XCODEBUILD_EXTRA[@]+"${XCODEBUILD_EXTRA[@]}"}
+    build
+)
+if command -v xcbeautify >/dev/null 2>&1; then
+    "${XCODEBUILD_COMMAND[@]}" | xcbeautify --quiet
+else
+    "${XCODEBUILD_COMMAND[@]}"
+fi
 
 APP_PATH="$PRODUCT_DIR/$APP_NAME"
 if [ ! -d "$APP_PATH" ]; then
