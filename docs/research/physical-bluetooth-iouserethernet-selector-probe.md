@@ -3,11 +3,11 @@
 Status: **schema 10 is physical-proved on exact iPhone17,2 / 23A341: the
 exact-ifindex `MCAST_JOIN_GROUP` route consumed the observed stock
 `if_check_multi` callback and passed every identity, alternative-path, and
-cleanup gate. Schema 11 is implemented and awaiting a fresh physical run. It
-temporarily changes the exact producer-source GOT entry for one selector call,
-restores the complete 32-byte region before any observation or trigger, and
-uses the already-proved index-native route to distinguish a chosen existing
-`return ENOEXEC` callback from the stock function.**
+cleanup gate. Schema 11 is physically closed: its attempted `__DATA_CONST`
+producer-source write panicked before selector dispatch. Schema 12 is built and
+awaiting a physical run. It leaves protected static storage untouched and
+copies an existing IA/`0xe4fe` signed pointer into only the mutable heap
+`ifnet+0x2a8` field for one bounded discriminator window.**
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -19,12 +19,12 @@ registry ID, and complete cleanup all passed.
 
 ## Question
 
-Can selector 0 consume a chosen existing BTI-compatible kernel entry as the
-new interface's PAC-signed `if_check_multi` callback when the exact source is
-changed only for the synchronous producer call and restored before the object
-is observed or triggered?
+Can the already-proved selector-0 callback route consume a chosen existing
+BTI-compatible kernel entry when an existing pointer signed under the exact
+callback PAC context is transplanted into the mutable `if_check_multi` field
+and the original field is restored immediately afterward?
 
-Schema 11 is a bounded chosen-PC canary with fixed callback ABI inputs: `x0`
+Schema 12 is a bounded chosen-PC canary with fixed callback ABI inputs: `x0`
 is the backing ifnet and `x1` is the multicast sockaddr. It is not chosen-register
 execution, a general kcall, a PAC oracle, or executable-memory admission.
 
@@ -166,40 +166,86 @@ the paired stock index-native socket operation above. It does not call or depend
 `CNDPhysicalKCall1Probe`; that unfinished probe remains unsuccessful and
 unusable.
 
+## Schema-12 signed-donor operation
+
+Schema 11 established a hard safety boundary: the pinned producer source at
+static `0xfffffff0080b4020` is protected `__DATA_CONST`. Its physical mutation
+attempt panicked in the checked write before selector dispatch, so schema 12
+does not write that slot or any other protected/static location.
+
+The exact 23A341 kernelcache instead supplies a persistent compatible donor:
+
+- the consumer at static `0xfffffff0084811d8` loads `ifnet+0x2a8`, restores
+  the ifnet/sockaddr callback ABI in `x0`/`x1`, loads discriminator `0xe4fe`,
+  and executes `blraa x9, x17` using IA with no field-address diversity;
+- AppleIDAMInterface's packed `kmod_info.start` slot at static
+  `0xfffffff00b44accc` contains a chained-fixup pointer to static
+  `0xfffffff009551224`, signed IA/`0xe4fe` with no address diversity; and
+- that target is an exact `bti c` two-argument-compatible wrapper. It reads its
+  private dispatch slot at static `0xfffffff00b44ace0`; when the live slot is
+  zero it returns zero without dereferencing the callback arguments.
+
+Schema 12 checked-reads and byte-validates those instructions, the signed donor
+and stripped target, and the live-zero dispatch slot. It creates the interface
+with the stock callback, proves the exact interface/ifindex/list/parser/empty
+PF_INET identity gates, and prepares one valid AF_INET multicast `group_req`.
+The complete identical request is rewritten and read back before every target
+call. The required sequence is:
+
+1. stock `MCAST_JOIN_GROUP` returns `-1/EAFNOSUPPORT`, followed by
+   `MCAST_LEAVE_GROUP` returning `-1/EADDRNOTAVAIL`;
+2. one checked qword write copies the existing signed donor into only the
+   mutable `ifnet+0x2a8` field, with exact readback and unchanged donor/dispatch
+   guards;
+3. the identical join succeeds, its membership is removed successfully while
+   the donor remains armed, and a second leave proves `EADDRNOTAVAIL`;
+4. checked KRW restores the exact original callback immediately, independently
+   of RemoteCall health and before any later target action;
+5. the identical join again returns `-1/EAFNOSUPPORT`, leave again proves
+   `EADDRNOTAVAIL`, and the stock raw/stripped callback plus donor guards remain
+   exact; and
+6. the first outer cleanup action independently re-verifies/restores the field
+   before connection, socket, interface, scratch, or RemoteCall teardown.
+
+The donor slot, dispatch slot, GOT, code, and all protected/static pages remain
+read-only. The sole direct probe write is the mutable callback qword, through
+`kexploit_early_kwrite64_checked`, with at most one arm write and three bounded
+restore attempts per phase.
+
 ## Acceptance and claim boundary
 
 The runtime report is
 `Documents/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`. A positive
 result must be
-`physical-bluetooth-iouserethernet-selector-zero-chosen-pc-callback-consumption-lifecycle-proved`.
-Schema 11 requires all of the following in one run:
+`physical-bluetooth-iouserethernet-selector-zero-signed-donor-chosen-pc-callback-consumption-lifecycle-proved`.
+Schema 12 requires all of the following in one run:
 
-- byte-exact runtime matches for the source-load/sign/store producer and the
-  existing `bti c; mov w0,#ENOEXEC; ret` target;
-- a checked 32-byte source snapshot whose first pointer is the pinned stock
-  callback, a checked 32-byte armed write, and exact readback;
-- exactly one selector-0 call during the mutation window;
-- exact restoration of all 32 original bytes immediately after that call and
-  before cookie readback, registry polling, callback observation, or trigger;
-- a created callback whose PAC-stripped target is the chosen ENOEXEC entry;
-- the already-proved exact-ifindex control/trigger pair, now
-  `-1/EINVAL` versus `-1/ENOEXEC`, with the PF_INET protocol bucket empty;
-- stable ifindex, ifnet, raw callback, and stripped target, membership absence,
-  target socket close, local service release, exact interface removal; and
-- an independent final checked readback of the complete original source region
-  before RemoteCall teardown. Cleanup retries restoration up to three times on
-  every post-arm error path.
+- exact runtime instruction witnesses for the IA/`0xe4fe` consumer and the
+  BTI-compatible donor wrapper;
+- a donor raw pointer that strips to the pinned `kmod_start` target, with the
+  live private dispatch slot zero before arm and unchanged afterward;
+- exact stock callback observation and a stable exact ifnet/ifindex identity
+  with `IFF_MULTICAST` and no PF_INET protocol resolver;
+- byte-identical valid AF_INET requests yielding
+  `EAFNOSUPPORT → success → EAFNOSUPPORT` across stock, armed, and restored
+  phases;
+- successful armed membership deletion and explicit membership absence before
+  restore, plus absence again after the restored stock rejection;
+- one checked callback-field qword arm write with exact readback, immediate
+  exact restoration before the post-restore call, and independent final exact
+  restoration as the first outer cleanup action; and
+- stable raw/stripped stock callback, donor guards, target socket close, local
+  service release, exact interface removal, and complete RemoteCall cleanup.
 
 A complete pass may establish only:
 
 > On physical iPhone17,2 / 23A341 for the recorded boot and bluetoothd PID,
-> the pinned selector-0 producer loaded a chosen existing BTI-compatible
-> ENOEXEC entry from its exact source slot, PACIA-signed it under discriminator
-> `0xe4fe`, and installed it in one new ifnet while the source region was
-> restored before observation. The exact index-native callback route then
-> returned ENOEXEC only on the multicast member of a one-bit EINVAL/ENOEXEC
-> pair, with no PF_INET protocol resolver available, and the callback and
-> object identity stayed stable through complete cleanup.
+> one existing IA/`0xe4fe`/non-address-diverse signed pointer was transplanted
+> into one mutable ifnet callback field and consumed through the pinned
+> fixed-ABI callback site. The identical exact-ifindex request changed from
+> stock `EAFNOSUPPORT` to success only while armed and returned to
+> `EAFNOSUPPORT` after exact restoration, with no PF_INET protocol resolver
+> available and complete membership/object/transport cleanup.
 
 This is one bounded chosen-PC result with fixed producer-selected callback ABI
 inputs. It does not establish chosen registers, arbitrary arguments, general
@@ -379,7 +425,7 @@ the name parser. No wake, delay, poll extension, request rewrite, or speculative
 data-client connection can make the name-based `ifreq` route address this
 object. That route is withdrawn.
 
-## Schema-10 physical result and schema-11 next boundary
+## Schema-10 physical result and schema-12 next boundary
 
 The complete schema-10 report is retained at
 `/tmp/cyanide-schema10-log.YTGvQh/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`
@@ -402,30 +448,17 @@ the ifindex/list/ifnet identity stayed exact, the interface was removed, and
 all cleanup gates passed. The result was
 `physical-bluetooth-iouserethernet-selector-zero-stock-callback-consumption-lifecycle-proved`.
 
-Schema 11 changes only the callback producer input and expected errno. Zword
-analysis pinned the IOUserEthernet binary SHA-256
-`02d418dbbe12c2fb066408f13de31a3f5d40947b117e90f523aa687d622addcd`,
-IONetworkingFamily SHA-256
-`d5494d144e8562c46a691182f5a01c595d1ca4c4bbe5d7ead9c4a352e25d3f2a`,
-and kernel/fileset SHA-256
-`60916fd4d00c4ad0378344515c1430c3f64c3afa0e720897b78eac5facd7d22a`.
-At static `0xfffffff00a6da6f4`, the producer performs the exact
-`adrp; ldr [#0x20]; mov x17,#0xe4fe; pacia x16,x17; str [x19,#0x48]`
-sequence, resolving the source slot at static `0xfffffff0080b4020`. The chosen
-static target `0xfffffff008a4b5d8` is exactly
-`bti c; mov w0,#8; ret`.
+Schema 11's static analysis pinned the producer source at static
+`0xfffffff0080b4020`, but the physical checked-write attempt panicked because
+that address is protected `__DATA_CONST`. The selector was not dispatched and
+no callback was triggered. That route is closed and must not be retried.
 
-The implementation snapshots the aligned source slot's complete 32-byte
-region, verifies the stock pointer plus both instruction sequences, changes
-only its first qword with `kexploit_early_kwrite32bytes_checked`, and requires
-exact 32-byte readback. The mutation window covers one synchronous selector-0
-call. It restores and verifies all 32 original bytes immediately on return,
-before even reading the cookie, and independently verifies the full region
-again as the first cleanup action. Every post-arm error path uses the same
-bounded restoration routine. The callback field remains read-only.
-
-The next evidence-bearing step is one fresh schema-11 physical run and
-retention of its report and log. A green report is insufficient by itself: the
-source producer bytes, armed readback, immediate and final full-region restore,
-chosen stripped callback target, EINVAL/ENOEXEC differential, empty PF_INET
-bucket, identity stability, and cleanup must all be green in that same run.
+Schema 12 implements the signed-donor operation described above. Its next
+evidence-bearing step is one fresh physical run with the report and activity
+log retained. A green terminal result is insufficient by itself: the consumer
+and donor instruction bytes, raw/stripped signed donor, live-zero dispatch
+slot, exact stock callback and ifnet identity, byte-identical AF_INET request,
+`EAFNOSUPPORT → success → EAFNOSUPPORT` sequence, armed membership removal,
+immediate and final callback-field restoration, stable donor guards, exact
+interface removal, and all transport cleanup gates must be green in that same
+run.

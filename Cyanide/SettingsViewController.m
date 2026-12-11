@@ -21621,7 +21621,7 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
         running = CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning();
         symbol = @"network.badge.shield.half.filled";
         color = UIColor.systemOrangeColor;
-        detail = @"bluetoothd selector 0 • verifies create + close teardown • no kcall";
+        detail = @"stock → signed donor → restored • mutable ifnet field only • no kcall";
         cell.textLabel.text = running
             ? @"Bluetooth Selector Probe Running…"
             : @"Probe bluetoothd IOUserEthernet Selector 0";
@@ -22195,16 +22195,15 @@ static void settings_run_physical_bluetooth_selector_probe_action(
             "KRW generation. The probe wakes and binds the genuine bluetoothd "
             "task through the proved one-thread identity RemoteCall path, opens "
             "IOUserEthernetResource there, and invokes selector 0 through the "
-            "shared bounded AAPCS64 stack-argument API. For exactly that selector "
-            "call, it replaces one pinned callback-source GOT slot with an existing "
-            "BTI return-ENOEXEC entry, then restores and verifies the complete "
-            "32-byte source region before reading the cookie, polling registry "
-            "state, observing the callback, or triggering it. A pass requires the "
-            "selector-created ifnet callback to strip to that chosen entry and an "
-            "exact-ifindex one-bit EINVAL/ENOEXEC differential with an empty PF_INET "
-            "protocol bucket. The callback field itself is read-only. This is a "
-            "bounded fixed-ABI chosen-PC canary, not chosen registers, general "
-            "kcall, provider, task-control, or RX admission.\n");
+            "shared bounded AAPCS64 stack-argument API. It observes the stock "
+            "selector-created callback, verifies an existing IA/0xe4fe signed "
+            "kmod_start donor and its idle dispatch slot, then copies that signed "
+            "pointer into only the mutable ifnet+0x2a8 callback qword. A pass "
+            "requires the identical exact-ifindex AF_INET request to change from "
+            "EAFNOSUPPORT to success while armed and back to EAFNOSUPPORT after "
+            "exact restoration. No protected static page is written. This is a "
+            "bounded fixed-ABI chosen-existing-PC canary, not chosen registers, "
+            "general kcall, provider, task-control, or RX admission.\n");
         if (!settings_ensure_krw_for_probe()) {
             log_user("[BLUETOOTH_SELECTOR] Shared KRW acquisition or validation failed.\n");
             log_session_end();
@@ -22230,15 +22229,15 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     isKindOfClass:NSString.class]
                     ? report[@"result"] : @"unknown-result";
                 BOOL success = [report[
-                    @"bluetoothIOUserEthernetSelectorZeroChosenPCCallbackConsumptionLifecycleProved"]
+                    @"bluetoothIOUserEthernetSelectorZeroSignedDonorChosenPCCallbackConsumptionLifecycleProved"]
                     boolValue];
                 NSString *failureStage = [report[@"failureStage"]
                     isKindOfClass:NSString.class]
                     ? report[@"failureStage"] : @"unknown";
                 log_user("[BLUETOOTH_SELECTOR] result=%s failure-stage=%s "
                     "target-pid=%lld selector=%lld cookie=%s interface=%s/%s "
-                    "check-multi=%s chosen=%s consumed=%s source-restore=%s/%s "
-                    "ifindex=%lld control=%lld/%lld chosen-result=%lld/%lld "
+                    "check-multi=%s stock=%s donor=%s consumed=%s field-restore=%s/%s "
+                    "ifindex=%lld baseline=%lld/%lld armed=%lld/%lld post=%lld/%lld "
                     "stack-calls=%lld stack-words=%lld stack-failures=%lld "
                     "removed=%s cleanup=%s kcall=no report=%s\n",
                     result.UTF8String ?: "unknown-result",
@@ -22250,19 +22249,23 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                     [report[@"createdInterfaceRegistryID"] UTF8String] ?: "not-reached",
                     [report[@"createdInterfaceObservationCheckMultiTarget"]
                         UTF8String] ?: "not-reached",
-                    [report[@"createdInterfaceExpectedCheckMultiObserved"] boolValue]
+                    [report[@"createdInterfaceStockCheckMultiObserved"] boolValue]
+                        ? "yes" : "no",
+                    [report[@"callbackDonorPointerExact"] boolValue]
                         ? "yes" : "no",
                     [report[@"callbackConsumptionProved"] boolValue]
                         ? "yes" : "no",
-                    [report[@"callbackSourceImmediateReadbackExact"] boolValue]
+                    [report[@"callbackFieldImmediateReadbackExact"] boolValue]
                         ? "yes" : "no",
-                    [report[@"callbackSourceFinalReadbackExact"] boolValue]
+                    [report[@"callbackFieldFinalReadbackExact"] boolValue]
                         ? "yes" : "no",
                     [report[@"callbackConsumptionIfIndex"] longLongValue],
-                    [report[@"callbackConsumptionIndexControlResult"] longLongValue],
-                    [report[@"callbackConsumptionIndexControlErrno"] longLongValue],
-                    [report[@"callbackConsumptionIndexMulticastResult"] longLongValue],
-                    [report[@"callbackConsumptionIndexMulticastErrno"] longLongValue],
+                    [report[@"callbackConsumptionBaselineJoinResult"] longLongValue],
+                    [report[@"callbackConsumptionBaselineJoinErrno"] longLongValue],
+                    [report[@"callbackConsumptionArmedJoinResult"] longLongValue],
+                    [report[@"callbackConsumptionArmedJoinErrno"] longLongValue],
+                    [report[@"callbackConsumptionPostRestoreJoinResult"] longLongValue],
+                    [report[@"callbackConsumptionPostRestoreJoinErrno"] longLongValue],
                     [report[@"stackArgumentCalls"] longLongValue],
                     [report[@"stackArgumentWordsStaged"] longLongValue],
                     [report[@"stackArgumentFailures"] longLongValue],
@@ -22276,7 +22279,7 @@ static void settings_run_physical_bluetooth_selector_probe_action(
                 if (completion) completion(report);
                 settings_post_actions_complete_async(success,
                     success
-                        ? @"bluetoothd selector-0 bounded chosen-PC callback canary passed."
+                        ? @"bluetoothd selector-0 signed-donor callback canary passed."
                         : [NSString stringWithFormat:
                             @"Bluetooth selector probe finished: %@.", result]);
             });
@@ -22396,7 +22399,7 @@ static void settings_run_physical_bluetooth_broker_probe_action(
             running =
                 CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning();
             confirmTitle = @"Probe bluetoothd IOUserEthernet Selector 0?";
-            confirmMessage = @"Exact physical iPhone17,2 / 23A341 bounded chosen-PC canary. It reuses the shared KRW owner and proved one-thread bluetoothd RemoteCall transport, then replaces one pinned IOUserEthernet callback-source GOT entry with an existing BTI return-ENOEXEC function for exactly one selector-0 call. The complete 32-byte source region must be restored and read back before the cookie, registry object, or callback is inspected. A pass requires the selector-created ifnet callback to strip to that chosen function and an exact-ifindex one-bit EINVAL/ENOEXEC differential with no PF_INET protocol resolver. The callback field is never written, no executable memory is created, and the result is not chosen-register execution, general kcall, or RX admission.";
+            confirmMessage = @"Exact physical iPhone17,2 / 23A341 bounded chosen-existing-PC canary. It reuses the shared KRW owner and proved one-thread bluetoothd RemoteCall transport, creates the IOUserEthernet interface stock, and verifies the live stock callback. It then validates an existing IA/0xe4fe signed kmod_start donor, its BTI-compatible fixed ABI, and its idle private dispatch slot before copying only that signed qword into the mutable ifnet+0x2a8 callback field. The identical valid AF_INET exact-ifindex request must return EAFNOSUPPORT stock, succeed while armed, and return EAFNOSUPPORT again after exact restoration. The donor and dispatch slots are never written, no protected static page or executable memory is modified, and the result is not chosen-register execution, general kcall, or RX admission.";
             runTitle = @"Run Selector Probe";
             break;
         case 43:

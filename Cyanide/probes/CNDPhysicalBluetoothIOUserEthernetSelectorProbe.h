@@ -19,19 +19,21 @@ BOOL CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning(void);
 /// equals that cookie, and verified disappearance of that exact interface
 /// after IOServiceClose. If IOMACAddress is exposed, it must match the per-run
 /// address; absence of that optional registry property is recorded, not fatal.
-/// For exactly that selector call, the probe snapshots an aligned 32-byte
-/// callback-source GOT region, verifies the pinned load/PACIA/store producer,
-/// changes only the first qword to an existing BTI return-ENOEXEC entry, and
-/// requires exact armed readback. It restores and verifies all 32 original
-/// bytes immediately after the call, before cookie readback, registry polling,
-/// callback observation, or triggering, then verifies the region again as the
-/// first cleanup action. Checked KRW reads require the new PAC-encoded +0x2a8
-/// if_check_multi field to strip to that chosen entry. Inside the already-bound
-/// bluetoothd thread, exact-ifindex MCAST_JOIN_GROUP requests must produce a
-/// one-bit EINVAL/ENOEXEC differential while the PF_INET protocol bucket is
-/// empty. The callback field is never written. This is bounded fixed-ABI
-/// chosen-PC evidence only, not chosen registers, general kcall, a PAC oracle,
-/// task control, or executable-memory admission.
+/// Checked KRW reads first require the selector-created interface's PAC-encoded
+/// +0x2a8 if_check_multi field to strip to the pinned stock callback. The probe
+/// then verifies dlil_resolve_multi's IA/0xe4fe/no-address-diversity consumer,
+/// an existing kmod_info.start pointer signed under that exact context, its
+/// BTI-compatible two-argument wrapper, and the wrapper's live private dispatch
+/// slot remaining zero. One identical valid AF_INET MCAST_JOIN_GROUP request on
+/// the exact interface index must fail with EAFNOSUPPORT before mutation,
+/// succeed while only the mutable +0x2a8 heap qword contains the signed donor,
+/// and fail with EAFNOSUPPORT again after exact checked restoration. Membership
+/// is removed while armed; absence is verified before and after restoration.
+/// The donor and dispatch slots are read-only guards, no protected static page
+/// is written, and restoration is the first cleanup action even if RemoteCall
+/// becomes unhealthy. This is bounded fixed-ABI chosen-existing-PC evidence
+/// only, not chosen registers, general kcall, a PAC oracle, task control, or
+/// executable-memory admission.
 void CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(
     CNDPhysicalBluetoothIOUserEthernetSelectorProbeCompletion completion);
 
