@@ -30,14 +30,14 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         cls.doc = DOC_PATH.read_text(encoding="utf-8")
         cls.current_research = CURRENT_RESEARCH_PATH.read_text(encoding="utf-8")
 
-    def test_schema_twelve_has_a_separate_entry_point_and_report(self) -> None:
+    def test_schema_thirteen_has_a_separate_entry_point_and_report(self) -> None:
         self.assertIn("CNDPhysicalBluetoothIOUserEthernetSelectorProbeRun(", self.header)
         self.assertIn(
             "CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsSupported(",
             self.header,
         )
         self.assertIn("CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json", self.selector)
-        self.assertIn('@"schemaVersion": @12', self.selector)
+        self.assertIn('@"schemaVersion": @13', self.selector)
 
     def test_settings_reuses_shared_krw_before_probe_entry(self) -> None:
         start = self.settings.index(
@@ -185,7 +185,7 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertNotIn("canary->donorSlotAddress,", write_tail)
         self.assertNotIn("canary->dispatchSlotAddress,", write_tail)
 
-    def test_identical_af_inet_request_discriminates_stock_armed_restored(self) -> None:
+    def test_fresh_control_group_discriminates_armed_and_restored(self) -> None:
         start = self.selector.index(
             "static BOOL CNDPhysicalBluetoothSelectorConsumeSignedDonorCallback("
         )
@@ -195,7 +195,13 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         consume = self.selector[start:end]
         self.assertIn("group->sin_family = AF_INET", consume)
         self.assertIn("IN_MULTICAST(multicastHostAddress)", consume)
-        self.assertIn("callbackConsumptionIdenticalRequestEveryPhase", consume)
+        self.assertIn("IN_MULTICAST(controlHostAddress)", consume)
+        self.assertIn("controlHostAddress != multicastHostAddress", consume)
+        self.assertIn("callbackConsumptionGroupsFreshBefore", consume)
+        self.assertIn("callbackConsumptionControlBaselineJoin", consume)
+        self.assertIn("controlBaselineErrno == EAFNOSUPPORT", consume)
+        self.assertIn("callbackConsumptionControlGroupStillFresh", consume)
+        self.assertIn("&controlRequest, &postRestoreResult", consume)
         self.assertIn("callbackConsumptionBaselineJoin", consume)
         self.assertIn("baselineErrno == EAFNOSUPPORT", consume)
         self.assertIn("callbackConsumptionArmedJoin", consume)
@@ -206,6 +212,21 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
         self.assertIn("MCAST_LEAVE_GROUP", consume)
         self.assertIn("EADDRNOTAVAIL", consume)
         self.assertNotIn("AF_UNSPEC", consume)
+
+    def test_unexpected_restored_success_is_explicitly_removed(self) -> None:
+        start = self.selector.index(
+            "static BOOL CNDPhysicalBluetoothSelectorConsumeSignedDonorCallback("
+        )
+        end = self.selector.index(
+            "static BOOL CNDPhysicalBluetoothSelectorAuthorizationGate(", start
+        )
+        consume = self.selector[start:end]
+        self.assertIn("postRestoreResult == 0", consume)
+        self.assertIn("callbackConsumptionPostRestoreLeave", consume)
+        self.assertIn("callbackConsumptionPostRestoreAbsence", consume)
+        self.assertIn("callbackConsumptionPostRestoreUnexpectedJoinRemoved", consume)
+        self.assertIn("callbackConsumptionControlGroupInterfaceAbsentAfter", consume)
+        self.assertIn("postRestoreMembershipAbsent || socketClosed", consume)
 
     def test_baseline_precedes_arm_and_restore_precedes_post_trigger(self) -> None:
         start = self.selector.index(
@@ -369,12 +390,12 @@ class PhysicalBluetoothIOUserEthernetSelectorProbeTests(unittest.TestCase):
     def test_documentation_records_closed_got_and_schema_twelve_boundary(self) -> None:
         self.assertIn("schema 10 is physical-proved", self.doc)
         self.assertIn("Schema 11 is physically closed", self.doc)
-        self.assertIn("Schema 12 is built", self.doc)
-        self.assertIn("EAFNOSUPPORT → success → EAFNOSUPPORT", self.doc)
+        self.assertIn("Schema 13 is implemented", self.doc)
+        self.assertIn("post-restoration join was also `0/0`", self.doc)
         self.assertIn("kexploit_early_kwrite64_checked", self.doc)
         self.assertIn("does not establish chosen registers", self.doc)
         self.assertIn(
-            "schema-12 mutable-heap signed-donor discriminator implemented",
+            "schema-12 signed-donor discriminator physically negative",
             self.current_research,
         )
         self.assertIn("Do not mutate `__DATA_CONST` again", self.current_research)

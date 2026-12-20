@@ -4,10 +4,12 @@ Status: **schema 10 is physical-proved on exact iPhone17,2 / 23A341: the
 exact-ifindex `MCAST_JOIN_GROUP` route consumed the observed stock
 `if_check_multi` callback and passed every identity, alternative-path, and
 cleanup gate. Schema 11 is physically closed: its attempted `__DATA_CONST`
-producer-source write panicked before selector dispatch. Schema 12 is built and
-awaiting a physical run. It leaves protected static storage untouched and
-copies an existing IA/`0xe4fe` signed pointer into only the mutable heap
-`ifnet+0x2a8` field for one bounded discriminator window.**
+producer-source write panicked before selector dispatch. Schema 12 ran on the
+physical device but failed its restored control: stock join returned
+`-1/EAFNOSUPPORT`, armed join returned `0`, and the same join after exact
+restoration also returned `0`. Schema 13 is implemented and awaiting a
+physical run. It uses a fresh control multicast group to avoid reusing the
+armed group's state.**
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -24,7 +26,7 @@ BTI-compatible kernel entry when an existing pointer signed under the exact
 callback PAC context is transplanted into the mutable `if_check_multi` field
 and the original field is restored immediately afterward?
 
-Schema 12 is a bounded chosen-PC canary with fixed callback ABI inputs: `x0`
+Schema 13 is a bounded chosen-PC canary with fixed callback ABI inputs: `x0`
 is the backing ifnet and `x1` is the multicast sockaddr. It is not chosen-register
 execution, a general kcall, a PAC oracle, or executable-memory admission.
 
@@ -212,13 +214,24 @@ read-only. The sole direct probe write is the mutable callback qword, through
 `kexploit_early_kwrite64_checked`, with at most one arm write and three bounded
 restore attempts per phase.
 
+The retained schema-12 physical report from 2026-12-19 is negative for callback
+consumption. Baseline join was `-1/47` (`EAFNOSUPPORT`), armed join was `0/0`,
+and post-restoration join was also `0/0`. The original raw callback was restored
+exactly and cleanup completed. `MCAST_LEAVE_GROUP` returning
+`EADDRNOTAVAIL` proved socket membership absence, but did not prove removal of
+the interface's multicast record. XNU's `in_getmulti` can return an existing
+record without reaching `if_addmulti` or `if_check_multi`. Schema 13 uses a
+separate previously rejected, interface-snapshot-absent group for the restored
+control and records both groups' interface multicast state after the armed
+leave. No schema-12 callback-consumption or kcall claim is retained.
+
 ## Acceptance and claim boundary
 
 The runtime report is
 `Documents/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.json`. A positive
 result must be
 `physical-bluetooth-iouserethernet-selector-zero-signed-donor-chosen-pc-callback-consumption-lifecycle-proved`.
-Schema 12 requires all of the following in one run:
+Schema 13 requires all of the following in one run:
 
 - exact runtime instruction witnesses for the IA/`0xe4fe` consumer and the
   BTI-compatible donor wrapper;
@@ -226,11 +239,15 @@ Schema 12 requires all of the following in one run:
   live private dispatch slot zero before arm and unchanged afterward;
 - exact stock callback observation and a stable exact ifnet/ifindex identity
   with `IFF_MULTICAST` and no PF_INET protocol resolver;
-- byte-identical valid AF_INET requests yielding
-  `EAFNOSUPPORT → success → EAFNOSUPPORT` across stock, armed, and restored
-  phases;
+- two distinct valid AF_INET groups, both absent from the interface multicast
+  snapshot and both rejected by the stock callback before arm; the first
+  group succeeds while armed, and the untouched second group returns
+  `EAFNOSUPPORT` after exact restoration. Each group's request is byte-identical
+  across its own calls;
 - successful armed membership deletion and explicit membership absence before
-  restore, plus absence again after the restored stock rejection;
+  restore; read-only interface multicast snapshots after leave and before the
+  restored control; and explicit cleanup of any unexpectedly successful
+  restored join before closing the socket;
 - one checked callback-field qword arm write with exact readback, immediate
   exact restoration before the post-restore call, and independent final exact
   restoration as the first outer cleanup action; and
@@ -242,9 +259,9 @@ A complete pass may establish only:
 > On physical iPhone17,2 / 23A341 for the recorded boot and bluetoothd PID,
 > one existing IA/`0xe4fe`/non-address-diverse signed pointer was transplanted
 > into one mutable ifnet callback field and consumed through the pinned
-> fixed-ABI callback site. The identical exact-ifindex request changed from
-> stock `EAFNOSUPPORT` to success only while armed and returned to
-> `EAFNOSUPPORT` after exact restoration, with no PF_INET protocol resolver
+> fixed-ABI callback site. Two fresh exact-ifindex multicast requests were
+> rejected by the stock callback. One succeeded while armed; the other was
+> rejected after exact restoration, with no PF_INET protocol resolver
 > available and complete membership/object/transport cleanup.
 
 This is one bounded chosen-PC result with fixed producer-selected callback ABI
@@ -453,12 +470,13 @@ Schema 11's static analysis pinned the producer source at static
 that address is protected `__DATA_CONST`. The selector was not dispatched and
 no callback was triggered. That route is closed and must not be retried.
 
-Schema 12 implements the signed-donor operation described above. Its next
-evidence-bearing step is one fresh physical run with the report and activity
+Schema 12's physical run reached an armed success but failed the restored
+control, as recorded above. Schema 13 is implemented and build-verified; its
+next evidence-bearing step is one physical run with the report and activity
 log retained. A green terminal result is insufficient by itself: the consumer
 and donor instruction bytes, raw/stripped signed donor, live-zero dispatch
-slot, exact stock callback and ifnet identity, byte-identical AF_INET request,
-`EAFNOSUPPORT → success → EAFNOSUPPORT` sequence, armed membership removal,
-immediate and final callback-field restoration, stable donor guards, exact
-interface removal, and all transport cleanup gates must be green in that same
-run.
+slot, exact stock callback and ifnet identity, both fresh group's stock
+rejections, armed success, restored fresh-group rejection, interface multicast
+snapshots, membership removal, immediate and final callback-field restoration,
+stable donor guards, exact interface removal, and all transport cleanup gates
+must be green in that same run.

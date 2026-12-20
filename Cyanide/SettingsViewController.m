@@ -22199,9 +22199,10 @@ static void settings_run_physical_bluetooth_selector_probe_action(
             "selector-created callback, verifies an existing IA/0xe4fe signed "
             "kmod_start donor and its idle dispatch slot, then copies that signed "
             "pointer into only the mutable ifnet+0x2a8 callback qword. A pass "
-            "requires the identical exact-ifindex AF_INET request to change from "
-            "EAFNOSUPPORT to success while armed and back to EAFNOSUPPORT after "
-            "exact restoration. No protected static page is written. This is a "
+            "requires two fresh exact-ifindex AF_INET groups to reject with the "
+            "stock callback, one to succeed while armed, and the untouched "
+            "control group to reject again after exact restoration. No protected "
+            "static page is written. This is a "
             "bounded fixed-ABI chosen-existing-PC canary, not chosen registers, "
             "general kcall, provider, task-control, or RX admission.\n");
         if (!settings_ensure_krw_for_probe()) {
@@ -22399,7 +22400,7 @@ static void settings_run_physical_bluetooth_broker_probe_action(
             running =
                 CNDPhysicalBluetoothIOUserEthernetSelectorProbeIsRunning();
             confirmTitle = @"Probe bluetoothd IOUserEthernet Selector 0?";
-            confirmMessage = @"Exact physical iPhone17,2 / 23A341 bounded chosen-existing-PC canary. It reuses the shared KRW owner and proved one-thread bluetoothd RemoteCall transport, creates the IOUserEthernet interface stock, and verifies the live stock callback. It then validates an existing IA/0xe4fe signed kmod_start donor, its BTI-compatible fixed ABI, and its idle private dispatch slot before copying only that signed qword into the mutable ifnet+0x2a8 callback field. The identical valid AF_INET exact-ifindex request must return EAFNOSUPPORT stock, succeed while armed, and return EAFNOSUPPORT again after exact restoration. The donor and dispatch slots are never written, no protected static page or executable memory is modified, and the result is not chosen-register execution, general kcall, or RX admission.";
+            confirmMessage = @"Exact physical iPhone17,2 / 23A341 bounded chosen-existing-PC canary. It reuses the shared KRW owner and proved one-thread bluetoothd RemoteCall transport, creates the IOUserEthernet interface stock, and verifies the live stock callback. It then validates an existing IA/0xe4fe signed kmod_start donor, its BTI-compatible fixed ABI, and its idle private dispatch slot before copying only that signed qword into the mutable ifnet+0x2a8 callback field. Two fresh AF_INET exact-ifindex groups must reject with the stock callback; one must succeed while armed, and the untouched control group must reject after exact restoration. The donor and dispatch slots are never written, no protected static page or executable memory is modified, and the result is not chosen-register execution, general kcall, or RX admission.";
             runTitle = @"Run Selector Probe";
             break;
         case 43:
