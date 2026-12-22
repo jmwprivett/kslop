@@ -432,6 +432,13 @@ The same trace found that APFS target `0xfffffff00ae749d8` is explicitly materia
 | bluetoothd IOUserEthernet selector 0 | Schema-10 stock callback consumption physical-proved; schema-11 protected GOT mutation panic-closed; schema-12 signed-donor discriminator physically negative; schema-13 fixed-ABI chosen-existing-PC callback canary physical-proved on iPhone17,2 / 23A341 | Retained [schema-13 report](docs/research/evidence/20261221-bluetooth-selector-schema13/report.json) and [log](docs/research/evidence/20261221-bluetooth-selector-schema13/chain.log): both fresh groups rejected by stock `-1/EAFNOSUPPORT`; armed group joined with `0`; its interface multicast record remained after leave, explaining schema 12's ambiguity; untouched control group stayed absent and rejected again after exact callback restoration. Donor guards, interface removal, RemoteCall teardown, and all cleanup gates passed. | The proved scope is one fixed-ABI chosen existing PC, with no chosen registers, general kcall, RX admission, or PAC oracle. Any useful operation needs its own independent design and proof. |
 | Hail Mary `.34` page-wire cement | Physically closed for measured route | `mlock` landed, but SpringBoard moved/re-faulted to a different physical frame while wired | A different persistence mechanism; repeating the same wire does not retain the redirect |
 
+The [schema-13 theme-repair composition check](docs/research/schema13-theme-repair-feasibility.md)
+resolves the direct-use question: the proved one-shot, fixed-argument kernel
+callback supplies neither Cyanide's IconServices transaction owner nor an
+independent future wakeup for Automatic Repair or Fixer Upper. The unattended
+theme goal therefore remains open at those separate owner and lifetime gates;
+the callback canary alone does not remove the audio keepalive dependency.
+
 ## 12. Current limits and next evidence-bearing steps
 
 The project should continue to use narrow, falsifiable gates rather than treating a terminal signal as proof of a specific path.
