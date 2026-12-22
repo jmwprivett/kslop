@@ -7,9 +7,10 @@ cleanup gate. Schema 11 is physically closed: its attempted `__DATA_CONST`
 producer-source write panicked before selector dispatch. Schema 12 ran on the
 physical device but failed its restored control: stock join returned
 `-1/EAFNOSUPPORT`, armed join returned `0`, and the same join after exact
-restoration also returned `0`. Schema 13 is implemented and awaiting a
-physical run. It uses a fresh control multicast group to avoid reusing the
-armed group's state.**
+restoration also returned `0`. Schema 13 is implemented and physical-proved
+on iPhone17,2 / 23A341 for one fixed-ABI chosen-existing-PC callback canary.
+Its fresh control multicast group returned `EAFNOSUPPORT` after exact field
+restoration; all cleanup gates passed.**
 
 Target: exact physical `iPhone17,2`, iOS 26.0 `23A341`. The vPhone path is
 refused. The prerequisite schema-5 broker result is physical-proved in the
@@ -224,6 +225,27 @@ record without reaching `if_addmulti` or `if_check_multi`. Schema 13 uses a
 separate previously rejected, interface-snapshot-absent group for the restored
 control and records both groups' interface multicast state after the armed
 leave. No schema-12 callback-consumption or kcall claim is retained.
+
+The schema-13 physical run at 2026-12-21 23:59:51 EST is retained as
+[report.json](evidence/20261221-bluetooth-selector-schema13/report.json) and
+[chain.log](evidence/20261221-bluetooth-selector-schema13/chain.log), with
+SHA-256 digests `b0679a6f98fa3468c2bafbb1866659c733e9477021a5bbddc822f9ee1bed4bdb`
+and `a67a23252752f2b4e9a45869016cf224f57f3d6a151982660ba4a8d3f52ca022`.
+The exact device reported iPhone17,2 / 23A341, kernel base
+`0xfffffff03628c000`, caller PID 79958, and bluetoothd PID 100. Both groups
+were absent from the read-only interface multicast snapshot and both stock
+joins returned `-1/EAFNOSUPPORT` (47). The armed group join returned `0`, its
+leave returned `0`, and a second leave returned `-1/EADDRNOTAVAIL` (49). The
+interface still held that group's multicast record after leave (refcount 1),
+which explains why schema 12's same-group restored control was ambiguous. The
+untouched control group remained absent, returned `-1/EAFNOSUPPORT` after the
+original callback pointer was restored, and remained absent afterward. The
+callback field's armed and restored qwords matched exactly; donor guards,
+ifnet identity, target socket close, interface removal, RemoteCall destruction,
+and outer cleanup all passed. The report's narrow physical-proved result is
+`physical-bluetooth-iouserethernet-selector-zero-signed-donor-chosen-pc-callback-consumption-lifecycle-proved`.
+It does not establish chosen registers, general kcall, a PAC oracle, or a new
+executable mapping.
 
 ## Acceptance and claim boundary
 
@@ -471,12 +493,8 @@ that address is protected `__DATA_CONST`. The selector was not dispatched and
 no callback was triggered. That route is closed and must not be retried.
 
 Schema 12's physical run reached an armed success but failed the restored
-control, as recorded above. Schema 13 is implemented and build-verified; its
-next evidence-bearing step is one physical run with the report and activity
-log retained. A green terminal result is insufficient by itself: the consumer
-and donor instruction bytes, raw/stripped signed donor, live-zero dispatch
-slot, exact stock callback and ifnet identity, both fresh group's stock
-rejections, armed success, restored fresh-group rejection, interface multicast
-snapshots, membership removal, immediate and final callback-field restoration,
-stable donor guards, exact interface removal, and all transport cleanup gates
-must be green in that same run.
+control, as recorded above. Schema 13 passed its physical acceptance gates in
+the retained run above. Its next research boundary is whether this one
+fixed-ABI chosen-existing-PC callback canary can support a separately designed
+and proved useful operation; no broader call or executable-memory capability
+follows from this result.
