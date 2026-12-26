@@ -7,19 +7,19 @@
 #import "QueuePopupBar.h"
 #import "QueueReviewViewController.h"
 #import "PackageQueue.h"
-#import "DSKeepAlive.h"
+#import "../SettingsViewController.h"
 
 static const CGFloat kPopupHeight  = 56.0;
 static const CGFloat kPopupGap     = 8.0;
 static const CGFloat kPopupPadding = 2.0;
-static const CGFloat kKeepAliveBannerHeight = 22.0;
+static const CGFloat kCPUGrantBannerHeight = 22.0;
 
-@interface CNDKeepAliveStatusBanner : UIView
+@interface CNDCPUGrantStatusBanner : UIView
 @property (nonatomic, strong) UILabel *statusLabel;
 - (void)refresh;
 @end
 
-@implementation CNDKeepAliveStatusBanner
+@implementation CNDCPUGrantStatusBanner
 
 - (instancetype)initWithFrame:(CGRect)frame
 {
@@ -50,22 +50,20 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
 
 - (void)refresh
 {
-    BOOL running = ds_keepalive_is_running();
-    BOOL recovering = ds_keepalive_is_recovering();
-    BOOL enabled = ds_keepalive_is_enabled();
-    self.hidden = !enabled;
-    self.accessibilityElementsHidden = !enabled;
-    if (!enabled) return;
+    BOOL requested = settings_background_cpu_grant_is_requested();
+    BOOL active = settings_background_cpu_grant_is_active();
+    self.hidden = !requested;
+    self.accessibilityElementsHidden = !requested;
+    if (!requested) return;
 
-    if (running && !recovering) {
-        self.statusLabel.text = @"●  KEEP ALIVE RUNNING";
-        self.backgroundColor = [UIColor systemGreenColor];
-        self.accessibilityLabel = @"Keep Alive running";
-    } else {
-        self.statusLabel.text = @"●  KEEP ALIVE RECOVERING";
-        self.backgroundColor = [UIColor systemOrangeColor];
-        self.accessibilityLabel = @"Keep Alive recovering";
-    }
+    self.statusLabel.text = active
+        ? @"●  BACKGROUND CPU GRANT ACTIVE"
+        : @"●  BACKGROUND CPU GRANT INACTIVE";
+    self.backgroundColor = active
+        ? UIColor.systemGreenColor : UIColor.systemOrangeColor;
+    self.accessibilityLabel = active
+        ? @"Background CPU grant active"
+        : @"Background CPU grant inactive";
     self.statusLabel.textColor = UIColor.whiteColor;
 }
 
@@ -74,7 +72,7 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
 @interface MainTabBarController ()
 @property (nonatomic, strong) QueuePopupBar *popupBar;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *popupBarConstraints;
-@property (nonatomic, strong) CNDKeepAliveStatusBanner *keepAliveStatusBanner;
+@property (nonatomic, strong) CNDCPUGrantStatusBanner *cpuGrantStatusBanner;
 @property (nonatomic, assign) BOOL queueActivityPresentationVisible;
 @end
 
@@ -90,19 +88,19 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
     self.popupBar.onTap = ^{ [weakSelf showQueueReview]; };
     [self.view addSubview:self.popupBar];
 
-    self.keepAliveStatusBanner =
-        [[CNDKeepAliveStatusBanner alloc] initWithFrame:CGRectZero];
-    self.keepAliveStatusBanner.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:self.keepAliveStatusBanner];
+    self.cpuGrantStatusBanner =
+        [[CNDCPUGrantStatusBanner alloc] initWithFrame:CGRectZero];
+    self.cpuGrantStatusBanner.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.cpuGrantStatusBanner];
     [NSLayoutConstraint activateConstraints:@[
-        [self.keepAliveStatusBanner.leadingAnchor
+        [self.cpuGrantStatusBanner.leadingAnchor
             constraintEqualToAnchor:self.view.leadingAnchor],
-        [self.keepAliveStatusBanner.trailingAnchor
+        [self.cpuGrantStatusBanner.trailingAnchor
             constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.keepAliveStatusBanner.topAnchor
+        [self.cpuGrantStatusBanner.topAnchor
             constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [self.keepAliveStatusBanner.heightAnchor
-            constraintEqualToConstant:kKeepAliveBannerHeight],
+        [self.cpuGrantStatusBanner.heightAnchor
+            constraintEqualToConstant:kCPUGrantBannerHeight],
     ]];
 
     [self installPopupBarConstraintsIfReady];
@@ -112,11 +110,11 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
                                                  name:PackageQueueDidChangeNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(keepAliveDidChange:)
-                                                 name:DSKeepAliveStateDidChangeNotification
+                                             selector:@selector(cpuGrantDidChange:)
+                                                 name:CNDBackgroundCPUGrantStateDidChangeNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(keepAliveDidChange:)
+                                             selector:@selector(cpuGrantDidChange:)
                                                  name:UIApplicationDidBecomeActiveNotification
                                                object:nil];
 }
@@ -125,7 +123,7 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
 {
     [super viewDidLayoutSubviews];
     [self installPopupBarConstraintsIfReady];
-    [self.view bringSubviewToFront:self.keepAliveStatusBanner];
+    [self.view bringSubviewToFront:self.cpuGrantStatusBanner];
 }
 
 - (void)dealloc
@@ -165,7 +163,7 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
 {
     [super viewWillAppear:animated];
     [self.popupBar refreshFromQueueAnimated:NO];
-    [self.keepAliveStatusBanner refresh];
+    [self.cpuGrantStatusBanner refresh];
     [self refreshChildInsetsAnimated:NO];
 }
 
@@ -182,10 +180,10 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
     [self refreshChildInsetsAnimated:YES];
 }
 
-- (void)keepAliveDidChange:(NSNotification *)note
+- (void)cpuGrantDidChange:(NSNotification *)note
 {
     (void)note;
-    [self.keepAliveStatusBanner refresh];
+    [self.cpuGrantStatusBanner refresh];
     [self refreshChildInsetsAnimated:YES];
 }
 
@@ -194,8 +192,8 @@ static const CGFloat kKeepAliveBannerHeight = 22.0;
     BOOL visible = [PackageQueue sharedQueue].pendingCount > 0 &&
         !self.queueActivityPresentationVisible;
     UIEdgeInsets insets = UIEdgeInsetsZero;
-    if (!self.keepAliveStatusBanner.hidden) {
-        insets.top = kKeepAliveBannerHeight;
+    if (!self.cpuGrantStatusBanner.hidden) {
+        insets.top = kCPUGrantBannerHeight;
     }
     if (visible) {
         insets.bottom = kPopupHeight + kPopupGap + kPopupPadding;

@@ -12,11 +12,13 @@ extern NSString * const kSettingsAutoRunKexploit;
 extern NSString * const kSettingsRunSandboxEscape;
 extern NSString * const kSettingsRunPatchSandboxExt;
 /// Backward-compatible preference key now presented as SnowBoard Automatic
-/// Repair. Enabling it also owns the background audio lifetime.
+/// Repair. Enabling it shares the background CPU grant.
 extern NSString * const kSettingsKeepAlive;
-/// SnowBoard shared-cache health monitor. Uses Automatic Repair's audio owner
-/// when needed but has an independent hourly read-only audit worker.
+/// SnowBoard shared-cache health monitor with an independent hourly audit.
 extern NSString * const kSettingsFixerUpper;
+FOUNDATION_EXPORT NSNotificationName const CNDBackgroundCPUGrantStateDidChangeNotification;
+BOOL settings_background_cpu_grant_is_requested(void);
+BOOL settings_background_cpu_grant_is_active(void);
 
 extern NSString * const kSettingsSBCEnabled;
 extern NSString * const kSettingsSBCDockIcons;
@@ -130,10 +132,10 @@ void settings_reconcile_sbc_one_shot_state_on_launch(void);
 /// stale persisted switch into an implicit queue action after cold launch.
 void settings_reconcile_dynamic120_one_shot_state_on_launch(void);
 BOOL settings_device_supported(void);
-/// Reconciles Automatic Repair and audio against the preference, durable
+/// Reconciles Automatic Repair and the shared CPU grant against the preference, durable
 /// SnowBoard ACTIVE marker, and retained recovery data. Main-thread serialized.
 void settings_reconcile_snowboard_automatic_repair_lifetime(void);
-/// Starts/stops SnowBoard Automatic Repair and its background audio lifetime.
+/// Starts/stops SnowBoard Automatic Repair and its shared background CPU grant.
 /// Safe to call repeatedly, including once during application launch.
 void settings_apply_snowboard_automatic_repair_enabled(BOOL enabled);
 /// Starts/stops Fixer Upper's representative shared-cache audit.

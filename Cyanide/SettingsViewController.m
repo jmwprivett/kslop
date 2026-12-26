@@ -36,7 +36,7 @@
 
 #import <objc/runtime.h>
 #import <sys/time.h>
-#import "DSKeepAlive.h"
+#import "CNDBackgroundCPUGrant.h"
 #import "TaskRop/RemoteCall.h"
 #import "TaskRop/CNDLabRemoteCallClient.h"
 #import "TaskRop/CNDKernelTaskBridge.h"
@@ -72,7 +72,6 @@
 #import "probes/CNDPhysicalCalculatorPACProbe.h"
 #import "probes/CNDPhysicalSpringBoardPACProbe.h"
 #import "probes/CNDDiscordAudioModeProbe.h"
-#import "probes/CNDPhysicalCPUAssertionProbe.h"
 #import "probes/CNDPhysicalEntitlementAuditProbe.h"
 #import "probes/CNDPhysicalBluetoothIOUserEthernetBrokerProbe.h"
 #import "probes/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.h"
@@ -102,6 +101,32 @@
 #import <unistd.h>
 #import <errno.h>
 #import <signal.h>
+
+NSNotificationName const CNDBackgroundCPUGrantStateDidChangeNotification =
+    @"CNDBackgroundCPUGrantStateDidChangeNotification";
+
+static volatile int32_t g_shared_cpu_grant_requested;
+static volatile int32_t g_shared_cpu_grant_active;
+static volatile int32_t g_shared_cpu_grant_manager_owns_action;
+
+BOOL settings_background_cpu_grant_is_requested(void)
+{
+    return __sync_fetch_and_add(&g_shared_cpu_grant_requested, 0) != 0;
+}
+
+BOOL settings_background_cpu_grant_is_active(void)
+{
+    return __sync_fetch_and_add(&g_shared_cpu_grant_active, 0) != 0;
+}
+
+static void settings_notify_shared_cpu_grant_state(void)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter
+            postNotificationName:CNDBackgroundCPUGrantStateDidChangeNotification
+                          object:nil];
+    });
+}
 
 @interface DSRespringOverlayView : UIView
 @property (nonatomic, strong) WKWebView *webView;
@@ -1657,6 +1682,7 @@ static void settings_start_themer_live_loop(void);
 static void settings_schedule_themer_repair_burst(const char *reason);
 static void settings_schedule_themer_quiet_repair_burst(const char *reason);
 static void settings_notify_remote_call_state_changed(void);
+static void settings_reconcile_shared_cpu_grant(void);
 static void settings_notify_remote_call_state_changed_preserving_applied(BOOL preserveApplied);
 static void settings_request_all_live_loops_stop(const char *reason);
 
@@ -2225,10 +2251,8 @@ static void settings_end_statbar_background_task_async(const char *reason)
     }
 }
 
-// Bridge the foreground -> background transition with a short explicit
-// UIBackgroundTask. DSKeepAlive's audio background mode carries the ongoing
-// live feed; holding a UIBackgroundTask indefinitely trips UIKit's 30s watchdog
-// warning and can get the app terminated.
+// Bridge foreground -> background with a short UIBackgroundTask. The shared
+// CPU grant carries Cylinder's longer background lifetime when enabled.
 static void settings_begin_statbar_background_task_async(const char *reason)
 {
     void (^beginTask)(void) = ^{
@@ -2263,8 +2287,7 @@ static void settings_begin_statbar_background_task_async(const char *reason)
                     if (g_statbar_bg_task != task) return;
                     g_statbar_bg_task = UIBackgroundTaskInvalid;
                     [[UIApplication sharedApplication] endBackgroundTask:task];
-                    printf("[SETTINGS] StatBar background task ended: transition grace elapsed; keepAlive=%d\n",
-                           ds_keepalive_is_running());
+                    printf("[SETTINGS] StatBar background task ended: transition grace elapsed\n");
                 }
             });
         }
@@ -2715,6 +2738,9 @@ static void settings_release_actions_lock(void)
 {
     __sync_lock_release(&g_settings_actions_running);
     settings_publish_krw_lifecycle_observation(NO);
+    if (!__sync_fetch_and_add(&g_shared_cpu_grant_manager_owns_action, 0)) {
+        settings_reconcile_shared_cpu_grant();
+    }
 }
 
 bool settings_begin_external_krw_action(const char *owner)
@@ -7171,8 +7197,8 @@ static BOOL settings_record_substantial_repair_respring_marker(
     __sync_lock_test_and_set(&g_sbl_substantial_repair_respring_armed, 1);
     __sync_lock_test_and_set(&g_sbl_substantial_repair_respring_started, 0);
     g_sbl_substantial_repair_respring_start_attempt = 0;
-    /* Clearing the marker reconciles audio back to the user's Automatic
-     * Repair preference and active SnowBoard state. */
+    /* Clearing the marker reconciles the shared CPU grant against the active
+     * SnowBoard state and user preferences. */
     settings_reconcile_snowboard_automatic_repair_lifetime();
     dispatch_after(dispatch_time(
                        DISPATCH_TIME_NOW,
@@ -18829,6 +18855,174 @@ static BOOL settings_snowboard_fixer_upper_is_active(void)
             CNDTransientAppliedStateSnowBoardRemix);
 }
 
+// The three consumers share one SpringBoard-owned assertion. Only this serial
+// queue reads or changes the retained grant report; toggles merely reconcile
+// the desired ownership. No silent-audio player participates in this path.
+static NSDictionary<NSString *, id> *g_sbl_shared_cpu_grant;
+
+static dispatch_queue_t settings_shared_cpu_grant_queue(void)
+{
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create(
+            "com.zeroxjf.cyanide.shared-cpu-grant", DISPATCH_QUEUE_SERIAL);
+    });
+    return queue;
+}
+
+static BOOL settings_shared_cpu_grant_wanted(void)
+{
+    if (settings_cleanup_in_progress()) return NO;
+    return settings_snowboard_automatic_repair_is_active() ||
+        settings_snowboard_fixer_upper_is_active() ||
+        ([NSUserDefaults.standardUserDefaults
+            boolForKey:kSettingsCylinderRemadeEnabled] &&
+         g_springboard_rc_ready);
+}
+
+static NSString *settings_shared_cpu_grant_sysctl(const char *name)
+{
+    char value[128] = {0};
+    size_t length = sizeof(value);
+    if (sysctlbyname(name, value, &length, NULL, 0) != 0 || !value[0]) {
+        return @"";
+    }
+    return [NSString stringWithUTF8String:value] ?: @"";
+}
+
+static void settings_record_shared_cpu_grant_event(
+    NSString *operation, NSDictionary<NSString *, id> *detail)
+{
+    NSString *documents = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    if (!documents) return;
+    NSString *path = [documents stringByAppendingPathComponent:
+        @"CNDSharedBackgroundCPUGrant.json"];
+    NSDictionary *record = @{
+        @"schema": @"com.zeroxjf.cyanide.shared-background-cpu-grant",
+        @"schemaVersion": @1,
+        @"operation": operation ?: @"unknown",
+        @"detail": detail ?: @{},
+        @"productType": settings_shared_cpu_grant_sysctl("hw.machine"),
+        @"productBuildVersion": settings_shared_cpu_grant_sysctl(
+            "kern.osversion"),
+        @"cyanidePID": @(getpid()),
+        @"krwGenerationID": krw_persistence_current_generation_id() ?: @"",
+        @"requested": @(settings_background_cpu_grant_is_requested()),
+        @"active": @(settings_background_cpu_grant_is_active()),
+        @"recordedAt": @([[NSDate date] timeIntervalSince1970]),
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:record
+        options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
+    if (data) [data writeToFile:path options:NSDataWritingAtomic error:nil];
+}
+
+static void settings_reconcile_shared_cpu_grant_attempt(NSUInteger attempt)
+{
+    BOOL wanted = settings_shared_cpu_grant_wanted();
+    if (!wanted && !g_sbl_shared_cpu_grant) return;
+    NSString *reason = nil;
+    if (!CNDBackgroundCPUGrantIsSupported(&reason)) {
+        if (wanted) {
+            log_user("[CPU_GRANT] %s\n", reason.UTF8String);
+            settings_record_shared_cpu_grant_event(
+                @"unsupported", @{ @"reason": reason ?: @"unknown" });
+        }
+        return;
+    }
+    if (!settings_try_claim_actions_lock(
+            "shared background CPU grant",
+            "[CPU_GRANT] Another action owns RemoteCall; retrying.")) {
+        if (attempt < 30) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                2LL * NSEC_PER_SEC), settings_shared_cpu_grant_queue(), ^{
+                settings_reconcile_shared_cpu_grant_attempt(attempt + 1);
+            });
+        }
+        return;
+    }
+    __sync_lock_test_and_set(&g_shared_cpu_grant_manager_owns_action, 1);
+    @try {
+        if (g_sbl_shared_cpu_grant) {
+            BOOL krwReady = settings_ensure_existing_krw_for_probe();
+            if (!krwReady) {
+                log_user("[CPU_GRANT] Cannot verify or release the existing grant without validated KRW.\n");
+                settings_record_shared_cpu_grant_event(
+                    @"existing-grant-krw-unavailable", @{});
+                return;
+            }
+            BOOL ownerStable = CNDBackgroundCPUGrantOwnerStable(
+                g_sbl_shared_cpu_grant);
+            if (wanted && ownerStable) return;
+            NSDictionary *cleanup = CNDBackgroundCPUGrantRelease(
+                g_sbl_shared_cpu_grant);
+            BOOL released = [cleanup[@"assertionInvalidAfterCleanup"] boolValue] &&
+                [cleanup[@"associationCleared"] boolValue] &&
+                [cleanup[@"remoteCallCleaned"] boolValue];
+            BOOL ownerReplaced = [cleanup[@"cleanupResult"]
+                isEqualToString:@"owner-replaced"] &&
+                !ownerStable;
+            log_user("[CPU_GRANT] release=%s cleanup=%s\n",
+                released ? "verified" : "unverified",
+                [cleanup[@"cleanupResult"] UTF8String] ?: "unknown");
+            if (!released && !ownerReplaced) {
+                settings_record_shared_cpu_grant_event(
+                    @"release-unverified", cleanup);
+                return;
+            }
+            g_sbl_shared_cpu_grant = nil;
+            __sync_lock_test_and_set(&g_shared_cpu_grant_active, 0);
+            settings_notify_shared_cpu_grant_state();
+            settings_record_shared_cpu_grant_event(
+                released ? @"release-verified" : @"owner-replaced",
+                cleanup);
+        }
+        if (!settings_shared_cpu_grant_wanted()) return;
+        if (!settings_ensure_krw_for_probe()) {
+            log_user("[CPU_GRANT] Shared KRW preparation failed; no audio fallback.\n");
+            settings_record_shared_cpu_grant_event(
+                @"krw-unavailable", @{});
+            return;
+        }
+        NSDictionary *grant = CNDBackgroundCPUGrantAcquire(getpid());
+        NSMutableDictionary *eventDetail = [grant mutableCopy];
+        BOOL armed = [grant[@"result"] isEqualToString:@"grant-armed"] &&
+            [grant[@"remoteCallCleaned"] boolValue] &&
+            [grant[@"springBoardIdentityStable"] boolValue] &&
+            [grant[@"assertionRetainedInSpringBoard"] boolValue];
+        log_user("[CPU_GRANT] acquisition=%s springboard-pid=%d armed=%d\n",
+            [grant[@"result"] UTF8String] ?: "unknown",
+            [grant[@"springBoardPID"] intValue], armed);
+        if ([grant[@"result"] isEqualToString:@"grant-armed"]) {
+            g_sbl_shared_cpu_grant = grant;
+        }
+        if (!armed && g_sbl_shared_cpu_grant) {
+            NSDictionary *cleanup = CNDBackgroundCPUGrantRelease(grant);
+            eventDetail[@"failedAcquisitionCleanup"] = cleanup;
+            if ([cleanup[@"associationCleared"] boolValue] &&
+                [cleanup[@"assertionInvalidAfterCleanup"] boolValue]) {
+                g_sbl_shared_cpu_grant = nil;
+            }
+        }
+        __sync_lock_test_and_set(&g_shared_cpu_grant_active,
+            armed ? 1 : 0);
+        settings_notify_shared_cpu_grant_state();
+        settings_record_shared_cpu_grant_event(
+            armed ? @"acquired" : @"acquisition-failed", eventDetail);
+    } @finally {
+        settings_release_actions_lock();
+        __sync_lock_release(&g_shared_cpu_grant_manager_owns_action);
+    }
+}
+
+static void settings_reconcile_shared_cpu_grant(void)
+{
+    dispatch_async(settings_shared_cpu_grant_queue(), ^{
+        settings_reconcile_shared_cpu_grant_attempt(0);
+    });
+}
+
 static BOOL settings_snowboard_automatic_repair_uses_external_power(
     UIDeviceBatteryState state)
 {
@@ -19269,16 +19463,12 @@ void settings_reconcile_snowboard_automatic_repair_lifetime(void)
         BOOL automaticRepairActive =
             settings_snowboard_automatic_repair_is_active();
         BOOL fixerUpperActive = settings_snowboard_fixer_upper_is_active();
-        BOOL cylinderLiveFeedActive =
-            [NSUserDefaults.standardUserDefaults
-                boolForKey:kSettingsCylinderRemadeEnabled] &&
-            g_springboard_rc_ready;
-        // Automatic Repair, Fixer Upper, and app-side Cylinder sampling share
-        // one audio owner. Their work, cadence, and state remain independent;
-        // a pending respring handoff does not keep Cyanide alive by itself.
-        ds_keepalive_apply_enabled(
-            automaticRepairActive || fixerUpperActive ||
-            cylinderLiveFeedActive);
+        BOOL cpuGrantWanted = settings_shared_cpu_grant_wanted();
+        __sync_lock_test_and_set(&g_shared_cpu_grant_requested,
+            cpuGrantWanted ? 1 : 0);
+        settings_notify_shared_cpu_grant_state();
+        // The three consumers share one CPU grant.
+        settings_reconcile_shared_cpu_grant();
 
         if (!automaticRepairActive) {
             settings_cancel_pending_snowboard_automatic_repair();
@@ -20552,20 +20742,11 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         @{ @"kind": @"toggle",
            @"key": kSettingsKeepAlive,
            @"title": @"Automatic Repair",
-           @"subtitle": @"While SnowBoard is applied, keeps Cyanide alive for journal-aware Update Repair. Runs only while Cyanide is backgrounded: when external power connects/disconnects and every 30 minutes on external power. Shared-cache fixes are owned by Fixer Upper." },
+           @"subtitle": @"Keeps Cyanide running in the background and repairs themed icons when power changes or every 30 minutes while charging." },
         @{ @"kind": @"toggle",
            @"key": kSettingsFixerUpper,
            @"title": @"Fixer Upper",
-           @"subtitle": @"While SnowBoard and Icon Fixes are active, keeps Cyanide alive and, only while Cyanide is backgrounded, checks all eight exact Hail Mary, Clock, Calendar, Switcher, and App Library guards every hour without persisting reports. Unknown components are retried once and left untouched; each independently proven stock component is repaired without being blocked by a different route. It never starts KRW or resprings on its own." },
-        @{ @"kind": @"button",
-           @"title": @"1. CPU Grant Control",
-           @"subtitle": @"Physical iPhone17,2 / 23A341 only. Turn off Automatic Repair, Fixer Upper, and any other silent-audio feature. Start, go Home for at least 70 seconds, then reopen Cyanide. Records the ordinary no-audio background timer behavior.",
-           @"action": @"sbl-cpu-grant-control" },
-        @{ @"kind": @"button",
-           @"title": @"2. CPU Grant Test",
-           @"subtitle": @"After the control passes in this Cyanide process, start this test, go Home for at least 70 seconds, then reopen Cyanide. SpringBoard holds a 150-second CPU grant; Cyanide records background heartbeats and verifies grant cleanup.",
-           @"action": @"sbl-cpu-grant-armed",
-           @"tintColor": UIColor.systemOrangeColor },
+           @"subtitle": @"Keeps Cyanide running in the background and checks Icon Fixes every hour, repairing verified changes." },
         @{ @"kind": @"toggle",
            @"key": kSettingsSnowBoardRemixDebugThreeAppLimit,
            @"title": @"Debug: Apply 4 Named Apps",
@@ -22176,75 +22357,6 @@ static void settings_run_discord_audio_mode_action(
         } else {
             CNDDiscordAudioModeProbeApply(finished);
         }
-    });
-}
-
-static void settings_run_physical_cpu_assertion_probe_action(
-    CNDPhysicalCPUAssertionProbeMode mode)
-{
-    dispatch_async(dispatch_get_global_queue(
-        QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL armed = mode == CNDPhysicalCPUAssertionProbeModeGrant;
-        if (!settings_try_claim_actions_lock(
-                armed ? "physical Cyanide CPU grant probe"
-                      : "physical Cyanide CPU control",
-                "[CPU_GRANT] Another action is already running.")) {
-            settings_post_actions_complete_async(NO,
-                @"CPU grant test blocked by another action.");
-            return;
-        }
-        log_session_begin();
-        log_user("[CPU_GRANT] Starting physical %s. Turn off silent audio, "
-                 "go Home for at least 70 seconds, then return to Cyanide. "
-                 "A SpringBoard-owned grant is time-limited to 150 seconds.\n",
-                 armed ? "CPU assertion test" : "no-grant control");
-        NSString *supportReason = nil;
-        if (!CNDPhysicalCPUAssertionProbeIsSupported(&supportReason)) {
-            log_user("[CPU_GRANT] Unsupported target: %s\n",
-                supportReason.UTF8String ?: "unknown");
-            log_session_end();
-            settings_release_actions_lock();
-            settings_post_actions_complete_async(NO,
-                supportReason ?: @"Physical CPU grant target mismatch.");
-            return;
-        }
-        if (armed && !settings_ensure_krw_for_probe()) {
-            log_user("[CPU_GRANT] Shared KRW preparation failed.\n");
-            log_session_end();
-            settings_release_actions_lock();
-            settings_post_actions_complete_async(NO,
-                @"CPU grant test requires validated KRW.");
-            return;
-        }
-        CNDPhysicalCPUAssertionProbeRun(mode,
-            ^(NSDictionary<NSString *, id> *report) {
-                NSString *result = [report[@"result"]
-                    isKindOfClass:NSString.class]
-                    ? report[@"result"] : @"unknown-result";
-                log_user("[CPU_GRANT] result=%s mode=%s pid=%lld "
-                         "elapsed=%.1f beat-pairs=%lld audio=%s "
-                         "report=%s\n",
-                    result.UTF8String,
-                    armed ? "grant" : "control",
-                    [report[@"cyanidePID"] longLongValue],
-                    [report[@"backgroundElapsedSeconds"] doubleValue],
-                    [report[@"qualifyingBeatPairs"] longLongValue],
-                    [report[@"audioObservedDuringWindow"] boolValue]
-                        ? "yes" : "no",
-                    [report[@"reportPath"] UTF8String] ?: "unavailable");
-                log_session_end();
-                settings_release_actions_lock();
-                settings_notify_remote_call_state_changed();
-                BOOL success = armed
-                    ? [result isEqualToString:
-                        @"physical-cyanide-cpu-grant-background-runtime-proved"]
-                    : [result isEqualToString:
-                        @"physical-cyanide-background-control-no-late-heartbeat"];
-                settings_post_actions_complete_async(success,
-                    [NSString stringWithFormat:
-                        @"CPU %@: %@.",
-                        armed ? @"grant test" : @"control", result]);
-            });
     });
 }
 
@@ -28398,14 +28510,6 @@ void cyanide_present_contact(UIViewController *host)
                     return [CNDSnowBoardRemix
                         applyIconFixesIndependently];
                 });
-            }];
-        } else if ([action isEqualToString:@"sbl-cpu-grant-control"] ||
-                   [action isEqualToString:@"sbl-cpu-grant-armed"]) {
-            BOOL armed = [action isEqualToString:@"sbl-cpu-grant-armed"];
-            [self presentActivityLogWithCompletion:^{
-                settings_run_physical_cpu_assertion_probe_action(
-                    armed ? CNDPhysicalCPUAssertionProbeModeGrant
-                          : CNDPhysicalCPUAssertionProbeModeControl);
             }];
         } else if ([action isEqualToString:@"sbl-update-repair"]) {
             [self presentActivityLogWithCompletion:^{

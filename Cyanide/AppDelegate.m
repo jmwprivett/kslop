@@ -760,8 +760,8 @@ static void CNDCmdStartWatcher(void)
     log_set_verbose(YES);
     // Match the original KRW lifecycle: cold launch must not touch a parked
     // kernel primitive. Recovery happens only from an explicit KRW action.
-    // Establish the shared Automatic Repair / Fixer Upper audio lifetime now;
-    // launch and foreground transitions do not schedule a repair pass.
+    // Reconcile the shared Automatic Repair / Fixer Upper / Cylinder CPU grant.
+    // This does not schedule a repair pass.
     settings_reconcile_snowboard_automatic_repair_lifetime();
     [self installTerminationHandlers];
     // Keeps the live process awake and retains legacy local command pickup. Host
@@ -1163,6 +1163,7 @@ static void CNDCmdStartWatcher(void)
     // The reliable trigger.  A devicectl launch does not foreground the app, so
     // the poll timer may never tick; coming to the foreground always happens.
     CNDCmdRunPendingIfAny("foreground");
+    settings_reconcile_snowboard_automatic_repair_lifetime();
 }
 
 - (void)installTerminationHandlers {

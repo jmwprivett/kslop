@@ -9,6 +9,13 @@ that the SpringBoard-owned CPU grant kept this existing Cyanide process
 runnable during the observed interval. It does not prove indefinite residency
 or a future hourly repair.
 
+The two interactive probe controls and their source were removed after this
+result was retained. Automatic Repair, Fixer Upper, and Cylinder now use the
+shared production owner in `CNDBackgroundCPUGrant.m`; the old 150-second test
+does not prove that the production grant, which has no duration attribute,
+persists for hours. That requires a separate device run. The instructions
+below describe the historical experiment that produced these reports.
+
 The first physical control attempt was refused before background observation:
 the phone reports empty `kern.uuid` and `kern.bootsessionuuid` strings. These
 optional diagnostics are retained in the report but no longer act as identity
