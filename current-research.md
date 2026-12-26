@@ -430,6 +430,7 @@ The same trace found that APFS target `0xfffffff00ae749d8` is explicitly materia
 | SpringBoard executable admission from current KRW/RemoteCall | Closed for all tested current-primitive routes | App and launchd attach `EPERM`; self-trace `EPERM`; protected label write `EFAULT`; signed-vnode RX `EPERM`; no `CS_DEBUGGED` | A genuinely new protected control-flow/kcall/SPTM-level capability, not another composition of present KRW |
 | bluetoothd IOUserEthernet target-resident broker | Schema-5 physical-proved | CoreBluetooth callback, exact identity bootstrap/getpid, prefault, target-side open/service/class/registry validation, and complete cleanup | No connection-export, selector, callback, kcall, or RX implication |
 | bluetoothd IOUserEthernet selector 0 | Schema-10 stock callback consumption physical-proved; schema-11 protected GOT mutation panic-closed; schema-12 signed-donor discriminator physically negative; schema-13 fixed-ABI chosen-existing-PC callback canary physical-proved on iPhone17,2 / 23A341 | Retained [schema-13 report](docs/research/evidence/20261221-bluetooth-selector-schema13/report.json) and [log](docs/research/evidence/20261221-bluetooth-selector-schema13/chain.log): both fresh groups rejected by stock `-1/EAFNOSUPPORT`; armed group joined with `0`; its interface multicast record remained after leave, explaining schema 12's ambiguity; untouched control group stayed absent and rejected again after exact callback restoration. Donor guards, interface removal, RemoteCall teardown, and all cleanup gates passed. | The proved scope is one fixed-ABI chosen existing PC, with no chosen registers, general kcall, RX admission, or PAC oracle. Any useful operation needs its own independent design and proof. |
+| iOS 26 BGTask scheduling from current KRW | Exact-build static trace; no physical wake probe | [23A341 scheduling trace](docs/research/ios26-background-scheduling-krw-feasibility.md): `dasd` checks daemon-owned BAR preferences, app-use history, background modes, and permitted task identifiers; unused-app cleanup uses a 14-day usage set, and eligible launches pass to FrontBoard. RunningBoard has an existing-PID CPU-access resume path, but a Cyanide grant is unproved. | No kernel-resident daily scheduler policy or KRW-only future wakeup was identified. The possible SpringBoard-owned CPU assertion needs its own acceptance/lifetime proof and would end at SpringBoard replacement. |
 | Hail Mary `.34` page-wire cement | Physically closed for measured route | `mlock` landed, but SpringBoard moved/re-faulted to a different physical frame while wired | A different persistence mechanism; repeating the same wire does not retain the redirect |
 
 The [schema-13 theme-repair composition check](docs/research/schema13-theme-repair-feasibility.md)
@@ -439,13 +440,22 @@ independent future wakeup for Automatic Repair or Fixer Upper. The unattended
 theme goal therefore remains open at those separate owner and lifetime gates;
 the callback canary alone does not remove the audio keepalive dependency.
 
+The [23A341 BGTask/RunningBoard static trace](docs/research/ios26-background-scheduling-krw-feasibility.md)
+also narrows the scheduling question. A BGTask request reaches `dasd`'s
+user-space app-policy and usage gates before any FrontBoard launch; kernel
+thread priority is not a substitute for launch. RunningBoard does have an
+existing-PID resume path for CPU-access assertions, but SpringBoard's signed
+wake example obtains FrontBoard activation first. Neither a daily BGTask
+deadline nor a Cyanide CPU-grant acceptance or post-respring wake has been
+physically proved.
+
 ## 12. Current limits and next evidence-bearing steps
 
 The project should continue to use narrow, falsifiable gates rather than treating a terminal signal as proof of a specific path.
 
 The clearest unfinished steps are:
 
-1. Physically run schema 12's implemented mutable-heap donor canary and retain the report/log. Require the exact schema-10 identity/path gates, a live-zero AppleIDAM dispatch slot, the donor slot's signed target and code witnesses, stock `EAFNOSUPPORT` on the valid AF_INET baseline, success only while the donor occupies `ifnet+0x2a8`, temporary-membership deletion and absence before restore, exact immediate/final callback restoration, the identical post-restore `EAFNOSUPPORT` baseline, stable donor/dispatch slots, exact interface removal, and complete cleanup from the same run. Do not mutate `__DATA_CONST` again. Even a pass proves only one chosen existing PC under the callback ABI, not arbitrary code, kcall, RX, or a PAC oracle.
+1. Treat schema 13's chosen-existing-PC callback canary as physical-proved and schema 12's discriminator as physically negative; do not repeat schema 12 as an unrun next step. For unattended repair, independently prove a future owner/wakeup and access to the exact IconServices and Hail Mary repair state. The 23A341 static BGTask/RunningBoard trace identifies a possible existing-PID CPU-access assertion to test separately, but no daily deadline or post-respring trigger.
 2. Run the already built G2B one-call membership test on an unlocked device and archive an independent verifier result. Do not advance to firmware producer/kick work unless membership is actually demonstrated.
 3. Before implementing G2C–G8, choose and review the admissible observation-only interface to Cyanide-owned parked KRW. Do not copy KRW lifecycle code into SPTMLab.
 4. For G2C–G5, pin the 23A341 ring/index layout, reproduce the exact-two-map delta with all predicates, verify that the fixed copyout table lies inside the matched output map, and prove the active translation regime, kick/completion discriminators, and exclusive producer ownership.
