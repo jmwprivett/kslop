@@ -15,8 +15,10 @@ and republishes stock state. An app update or reinstall can change its source
 identity; **Update Repair** rebases the journal and repairs newly installed or
 updated apps. The manual button remains available, while **Automatic Repair**
 keeps Cyanide alive and runs the same journal-aware operation, only while
-Cyanide is backgrounded, on external-power edges and every 30 minutes while
-externally powered. Opening Cyanide, enabling the toggle, and completing a
+Cyanide is backgrounded, on external-power edges and every hour while
+externally powered. A local LaunchServices and journal snapshot skips the
+IconServices session when nothing changed since a successful pass. Opening
+Cyanide, enabling the toggle, and completing a
 queued action do not request a pass. It does not own or cache any
 shared-cache-fix state.
 
@@ -30,7 +32,7 @@ restart adopts any newly written presentation redirects.
 
 **Fixer Upper** is the independent shared-cache monitor. While its toggle,
 SnowBoard's durable applied-state marker, and **Icon Fixes** are all active, it
-shares the silent-audio lifetime and, only while Cyanide is backgrounded,
+shares the background CPU grant and, only while Cyanide is backgrounded,
 performs non-persistent read-only proofs of all eight exact dispatch guards
 every hour: Hail Mary, Clock, the three Calendar entries, the two Switcher
 entries, and App Library Miniatures. Eight redirected guards are a no-op. One

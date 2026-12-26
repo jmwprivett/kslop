@@ -934,6 +934,8 @@ static NSTimeInterval g_sbl_automatic_repair_pending_deadline = 0;
 static BOOL g_sbl_automatic_repair_pending_immediate = NO;
 static NSTimeInterval g_sbl_automatic_repair_not_before = 0;
 static BOOL g_sbl_automatic_repair_running = NO;
+static NSString * const kSBLAutomaticRepairLocalSnapshotKey =
+    @"SnowBoardAutomaticRepairLocalSnapshotV1";
 static const NSTimeInterval kSBLAutomaticRepairCooldown = 2.0 * 60.0;
 static NSString * const kSBLSubstantialRepairRespringMarker =
     @"SnowBoardSubstantialRepairRespringMarker.v1";
@@ -19235,6 +19237,18 @@ static BOOL settings_run_snowboard_automatic_repair(
         // check and gate acquisition. Never mutate its now-restored state.
         if (settings_app_state_is_foreground()) return NO;
         if (!settings_snowboard_automatic_repair_is_active()) return NO;
+        NSDictionary<NSString *, id> *localSnapshot =
+            [CNDSnowBoardRemix automaticRepairLocalSnapshot];
+        if (localSnapshot && [localSnapshot isEqualToDictionary:
+                [defaults dictionaryForKey:kSBLAutomaticRepairLocalSnapshotKey]]) {
+            log_user("[SBR_AUTO] Local app and journal snapshot unchanged; skipping iconservicesagent session (trigger=%s).\n",
+                     reason.UTF8String ?: "unknown");
+            return NO;
+        }
+        [defaults removeObjectForKey:kSBLAutomaticRepairLocalSnapshotKey];
+        log_user("[SBR_AUTO] Local preflight %s; opening iconservicesagent session (trigger=%s).\n",
+                 localSnapshot ? "changed-or-unbaselined" : "unavailable",
+                 reason.UTF8String ?: "unknown");
         log_session_begin();
         sessionBegan = YES;
         log_user("[SBR_AUTO] Starting Automatic Repair trigger=%s attempt=%lu.\n",
@@ -19243,6 +19257,17 @@ static BOOL settings_run_snowboard_automatic_repair(
             attempted = YES;
             updateRepairResult = settings_update_repair_snowboard_remix();
             updateRepairOK = [updateRepairResult[@"ok"] boolValue];
+            if (updateRepairOK) {
+                NSDictionary<NSString *, id> *afterSnapshot =
+                    [CNDSnowBoardRemix automaticRepairLocalSnapshot];
+                // An install arriving during the batch needs a later pass.
+                if (localSnapshot && afterSnapshot &&
+                    [localSnapshot[@"applications"] isEqual:
+                        afterSnapshot[@"applications"]]) {
+                    [defaults setObject:afterSnapshot
+                        forKey:kSBLAutomaticRepairLocalSnapshotKey];
+                }
+            }
             if (!updateRepairOK) {
                 log_user("[SBR_AUTO] Update Repair did not complete: %s\n",
                     [updateRepairResult[@"message"] UTF8String] ?:
@@ -19518,8 +19543,8 @@ void settings_reconcile_snowboard_automatic_repair_lifetime(void)
                 dispatch_source_set_timer(
                     g_sbl_automatic_repair_timer,
                     dispatch_time(DISPATCH_TIME_NOW,
-                                  30LL * 60LL * NSEC_PER_SEC),
-                    30ULL * 60ULL * NSEC_PER_SEC,
+                                  60LL * 60LL * NSEC_PER_SEC),
+                    60ULL * 60ULL * NSEC_PER_SEC,
                     30ULL * NSEC_PER_SEC);
                 dispatch_source_t timer = g_sbl_automatic_repair_timer;
                 dispatch_source_set_event_handler(timer, ^{
@@ -20729,7 +20754,7 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         @{ @"kind": @"toggle",
            @"key": kSettingsKeepAlive,
            @"title": @"Automatic Repair",
-           @"subtitle": @"Keeps Cyanide running in the background and repairs themed icons when power changes or every 30 minutes while charging." },
+           @"subtitle": @"Repairs updated app icons in the background, hourly while charging or when power changes." },
         @{ @"kind": @"toggle",
            @"key": kSettingsFixerUpper,
            @"title": @"Fixer Upper",

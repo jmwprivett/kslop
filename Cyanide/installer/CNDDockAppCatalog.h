@@ -56,6 +56,11 @@ typedef void (^CNDDockAppCatalogCompletion)(NSArray<CNDDockApplication *> *appli
 /// Performs discovery synchronously. Call from a background queue.
 + (NSArray<CNDDockApplication *> *)installedApplications;
 
+/// LaunchServices-only catalog for a cheap Automatic Repair preflight. Nil
+/// means the local catalog is unavailable; callers must use the authoritative
+/// IconServices path instead of treating it as an empty installation.
++ (nullable NSArray<CNDDockApplication *> *)launchServicesApplicationsForUpdatePreflight;
+
 /// Resolves a bounded SpringBoard-visible bundle-ID snapshot into catalog
 /// records. Identifiers missing from the jailed LaunchServices view receive a
 /// minimal record; the per-app transaction resolves their authoritative path

@@ -29,6 +29,9 @@ FOUNDATION_EXPORT NSString * const CNDSnowBoardRemixStatusesDidRefreshNotificati
 + (NSDictionary<NSString *, id> *)repairInstalledApplicationUpdatesWithProgress:
     (nullable CNDSnowBoardRemixProgress)progress
     cancellation:(nullable CNDSnowBoardRemixCancellation)cancellation;
+/// Local LaunchServices and recovery-journal snapshot. Nil means a no-op
+/// cannot be established locally and Update Repair must open IconServices.
++ (nullable NSDictionary<NSString *, id> *)automaticRepairLocalSnapshot;
 + (NSDictionary<NSString *, id> *)applySelectedThemeForBundleIdentifiers:
     (NSArray<NSString *> *)bundleIdentifiers
     progress:(nullable CNDSnowBoardRemixProgress)progress

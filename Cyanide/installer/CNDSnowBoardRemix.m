@@ -7988,6 +7988,87 @@ static NSDictionary *CNDRemixCompareAppliedAuditRecords(
     return NO;
 }
 
++ (NSDictionary<NSString *, id> *)automaticRepairLocalSnapshot
+{
+    if ([CNDIconThemeTransaction journaledTransactions].count > 0 ||
+        CNDIconServicesInterceptProofIsActive()) return nil;
+
+    NSArray<CNDDockApplication *> *applications =
+        [CNDDockAppCatalog launchServicesApplicationsForUpdatePreflight];
+    if (applications.count == 0) return nil;
+    NSMutableArray<NSDictionary *> *applicationRows =
+        [NSMutableArray arrayWithCapacity:applications.count];
+    NSMutableSet<NSString *> *identifiers = [NSMutableSet set];
+    for (CNDDockApplication *application in applications) {
+        NSString *identifier = application.bundleIdentifier.lowercaseString;
+        NSString *path = application.bundlePath.stringByStandardizingPath;
+        NSString *updateIdentity = application.updateIdentity;
+        // A partial local catalog is only a hint. It must not suppress the
+        // authoritative agent pass, including one after an in-place update.
+        if (identifier.length == 0 || path.length == 0 ||
+            updateIdentity.length == 0 || [identifiers containsObject:identifier]) {
+            return nil;
+        }
+        [identifiers addObject:identifier];
+        [applicationRows addObject:@{
+            @"bundleIdentifier": identifier,
+            @"bundlePath": path,
+            @"version": application.version ?: @"",
+            @"updateIdentity": updateIdentity,
+        }];
+    }
+    [applicationRows sortUsingComparator:^NSComparisonResult(
+        NSDictionary *left, NSDictionary *right) {
+        return [left[@"bundleIdentifier"] compare:right[@"bundleIdentifier"]];
+    }];
+
+    NSArray<NSDictionary *> *journals = CNDRemixIconServicesJournals();
+    if (journals.count == 0) return nil;
+    NSMutableArray<NSDictionary *> *journalRows =
+        [NSMutableArray arrayWithCapacity:journals.count];
+    NSMutableSet<NSString *> *journalIdentifiers = [NSMutableSet set];
+    for (NSDictionary *journal in journals) {
+        NSString *identifier = [journal[@"bundleIdentifier"]
+            isKindOfClass:NSString.class]
+            ? [journal[@"bundleIdentifier"] lowercaseString] : nil;
+        if (identifier.length == 0 ||
+            [journalIdentifiers containsObject:identifier] ||
+            [journal[@"checkpointReplayIncomplete"] boolValue]) return nil;
+        [journalIdentifiers addObject:identifier];
+        if (!CNDRemixIsSupportedPseudoBundleIdentifier(identifier) &&
+            ![identifiers containsObject:identifier]) return nil;
+        NSDate *updatedAt = [journal[@"updatedAt"]
+            isKindOfClass:NSDate.class] ? journal[@"updatedAt"] : nil;
+        if (!updatedAt) return nil;
+        NSDictionary *fingerprint = [journal[@"applicationFingerprint"]
+            isKindOfClass:NSDictionary.class]
+            ? journal[@"applicationFingerprint"] : @{};
+        [journalRows addObject:@{
+            @"bundleIdentifier": identifier,
+            @"state": journal[@"state"] ?: @"",
+            @"schemaVersion": journal[@"schemaVersion"] ?: @0,
+            @"applicationFingerprint": fingerprint[@"identity"] ?: @"",
+            @"themeSourceSHA256": journal[@"themeSourceSHA256"] ?: @"",
+            @"descriptorProfileIdentity":
+                journal[@"descriptorProfileIdentity"] ?: @"",
+            @"variantCount": @(CNDRemixJournalVariants(journal).count),
+            @"checkpointSequence": journal[@"checkpointSequence"] ?: @0,
+            @"updatedAt": @([updatedAt timeIntervalSince1970]),
+        }];
+    }
+    [journalRows sortUsingComparator:^NSComparisonResult(
+        NSDictionary *left, NSDictionary *right) {
+        return [left[@"bundleIdentifier"] compare:right[@"bundleIdentifier"]];
+    }];
+    return @{
+        @"schema": @"com.zeroxjf.cyanide.automatic-repair-local-snapshot-v1",
+        @"osVersion": NSProcessInfo.processInfo.operatingSystemVersionString
+            ?: @"unknown-os",
+        @"applications": applicationRows,
+        @"journals": journalRows,
+    };
+}
+
 + (NSDictionary<NSString *, id> *)applyIsolatedAirDropTest
 {
     NSTimeInterval startedAt = NSProcessInfo.processInfo.systemUptime;

@@ -828,6 +828,13 @@ static NSArray<CNDDockApplication *> *CNDInstalledApplications(void)
     return CNDInstalledApplications();
 }
 
++ (NSArray<CNDDockApplication *> *)launchServicesApplicationsForUpdatePreflight
+{
+    NSArray<CNDDockApplication *> *applications =
+        CNDLaunchServicesApplications();
+    return applications.count > 0 ? applications : nil;
+}
+
 + (NSArray<CNDDockApplication *> *)applicationsForBundleIdentifiers:
     (NSArray<NSString *> *)bundleIdentifiers
 {
