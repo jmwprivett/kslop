@@ -1,0 +1,49 @@
+# kslop chain session 2026-12-26 00:55:10
+[00:55:10.064] [CPU_GRANT] Starting physical CPU assertion test. Turn off silent audio, go Home for at least 70 seconds, then return to Cyanide. A SpringBoard-owned grant is time-limited to 150 seconds.
+[00:55:10.064] [KRW] socket defunct protection control=1 rw=1 parked=1 verified=1
+[00:55:10.064] [KRW] socket defunct protection control=1 rw=1 parked=1 verified=1
+[00:55:10.075] [KRW] socket defunct protection control=1 rw=1 parked=1 verified=1
+[00:55:10.079] [RemoteCall] Found SpringBoard in kernel (pid=1001) — preparing EXC_GUARD thread hijack.
+[00:55:10.080] [RemoteCall] SpringBoard thread snapshot total=14 desired-guards=2 candidate-order=14 strategy=newest-first-spread-with-fallback
+[00:55:10.080] [RemoteCall] bootstrap candidate attempt=1/14 snapshot-index=13/14 priority=primary thread=0xffffffe18d707870
+[00:55:10.289] [RemoteCall] bootstrap candidate attempt=2/14 snapshot-index=0/14 priority=primary thread=0xffffffe18ccf12a0
+[00:55:10.498] [RemoteCall] SpringBoard bootstrap armed=2 desired=2 attempts=2
+[00:55:10.498] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[00:55:10.507] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[00:55:10.507] [RemoteCall] trapped-thread candidate=0xffffffe18d707870 live=yes ast=0x1040 guard=set
+[00:55:10.507] [RemoteCall] trapped-thread candidate=0xffffffe18ccf12a0 live=yes ast=0x800000 guard=clear
+[00:55:10.507] [RemoteCall] identified delivered thread=0xffffffe18ccf12a0 from consumed guard
+[00:55:12.015] [do_remote_call_temp_with_stack_args_internal:1568] pthread_create func's retValue = 0x0(0)
+[00:55:12.226] [RemoteCall] Running bootstrap thread armed inside SpringBoard; waiting for syscall return.
+[00:55:13.020] [RemoteCall] Captured synthetic thread natural return state pc=0xe850818248dab7f4 lr=0xf013c301ac1f17e4 flags=0xf500000c.
+[00:55:13.022] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=1001).
+[00:55:13.277] [do_remote_call_stable_addr_with_stack_args_internal:1898] objc_autoreleasePoolPush func's retValue = 0xd98df8048(58399359048)
+[00:55:13.381] [do_remote_call_stable_addr_with_stack_args_internal:1898] calloc func's retValue = 0xd99500680(58406733440)
+[00:55:14.941] [do_remote_call_stable_addr_with_stack_args_internal:1898] objc_autoreleasePoolPop func's retValue = 0x0(0)
+[00:55:14.942] [do_remote_call_stable_addr_with_stack_args_internal:1898] munmap func's retValue = 0x0(0)
+[00:55:14.943] [RemoteCall] Restoring synthetic natural state pc=0xe850818248dab7f4 lr=0xf013c301ac1f17e4 flags=0x3d000000 from-current-flags=0x3d00000c.
+[00:55:14.955] [RemoteCall] Synthetic pthread returned through its natural start routine and exited.
+[00:56:17.708] [SETTINGS] screen state=asleep via springboard.hasBlankedScreen
+[00:56:22.471] [SETTINGS] screen state=awake via springboard.hasBlankedScreen
+[00:56:36.247] [KRW] socket defunct protection control=1 rw=1 parked=1 verified=1
+[00:56:36.251] [RemoteCall] Found SpringBoard in kernel (pid=1001) — preparing EXC_GUARD thread hijack.
+[00:56:36.252] [RemoteCall] SpringBoard thread snapshot total=19 desired-guards=2 candidate-order=19 strategy=newest-first-spread-with-fallback
+[00:56:36.252] [RemoteCall] bootstrap candidate attempt=1/19 snapshot-index=18/19 priority=primary thread=0xffffffe18bf38b10
+[00:56:36.456] [RemoteCall] bootstrap candidate attempt=2/19 snapshot-index=0/19 priority=primary thread=0xffffffe18ccf12a0
+[00:56:36.665] [RemoteCall] SpringBoard bootstrap armed=2 desired=2 attempts=2
+[00:56:36.665] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[00:56:36.671] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[00:56:36.671] [RemoteCall] trapped-thread candidate=0xffffffe18bf38b10 live=yes ast=0x1040 guard=set
+[00:56:36.671] [RemoteCall] trapped-thread candidate=0xffffffe18ccf12a0 live=yes ast=0x800000 guard=clear
+[00:56:36.671] [RemoteCall] identified delivered thread=0xffffffe18ccf12a0 from consumed guard
+[00:56:38.181] [do_remote_call_temp_with_stack_args_internal:1568] pthread_create func's retValue = 0x0(0)
+[00:56:38.395] [RemoteCall] Running bootstrap thread armed inside SpringBoard; waiting for syscall return.
+[00:56:39.186] [RemoteCall] Captured synthetic thread natural return state pc=0xe850818248dab7f4 lr=0xf013c301ac1f17e4 flags=0x3800000c.
+[00:56:39.188] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=1001).
+[00:56:39.444] [do_remote_call_stable_addr_with_stack_args_internal:1898] objc_autoreleasePoolPush func's retValue = 0xd96300048(58354303048)
+[00:56:39.557] [do_remote_call_stable_addr_with_stack_args_internal:1898] calloc func's retValue = 0xd99503b10(58406746896)
+[00:56:39.785] [do_remote_call_stable_addr_with_stack_args_internal:1898] objc_autoreleasePoolPop func's retValue = 0x0(0)
+[00:56:39.786] [do_remote_call_stable_addr_with_stack_args_internal:1898] munmap func's retValue = 0x0(0)
+[00:56:39.787] [RemoteCall] Restoring synthetic natural state pc=0xe850818248dab7f4 lr=0xf013c301ac1f17e4 flags=0xbc000000 from-current-flags=0xbc00000c.
+[00:56:39.787] [RemoteCall] Synthetic pthread returned through its natural start routine and exited.
+[00:56:39.800] [CPU_GRANT] result=physical-cyanide-cpu-grant-background-runtime-proved mode=grant pid=9645 elapsed=77.8 beat-pairs=6 audio=no report=/var/mobile/Containers/Data/Application/E9374326-8140-4811-86FC-B947D47DBEA5/Documents/CNDPhysicalCPUAssertionGrant.json

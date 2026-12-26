@@ -1,0 +1,3 @@
+# kslop chain session 2026-12-26 00:50:32
+[00:50:32.455] [CPU_GRANT] Starting physical no-grant control. Turn off silent audio, go Home for at least 70 seconds, then return to Cyanide. A SpringBoard-owned grant is time-limited to 150 seconds.
+[00:53:38.258] [CPU_GRANT] result=physical-cyanide-background-control-no-late-heartbeat mode=control pid=9645 elapsed=166.8 beat-pairs=0 audio=no report=/var/mobile/Containers/Data/Application/E9374326-8140-4811-86FC-B947D47DBEA5/Documents/CNDPhysicalCPUAssertionControl.json
