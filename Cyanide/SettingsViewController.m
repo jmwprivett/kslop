@@ -18945,8 +18945,11 @@ static void settings_reconcile_shared_cpu_grant_attempt(NSUInteger attempt)
             BOOL ownerStable = CNDBackgroundCPUGrantOwnerStable(
                 g_sbl_shared_cpu_grant);
             if (wanted && ownerStable) return;
-            NSDictionary *cleanup = CNDBackgroundCPUGrantRelease(
-                g_sbl_shared_cpu_grant);
+            NSDictionary *cleanup = nil;
+            @synchronized (settings_rc_lock()) {
+                cleanup = CNDBackgroundCPUGrantRelease(
+                    g_sbl_shared_cpu_grant);
+            }
             BOOL released = [cleanup[@"assertionInvalidAfterCleanup"] boolValue] &&
                 [cleanup[@"associationCleared"] boolValue] &&
                 [cleanup[@"remoteCallCleaned"] boolValue];
@@ -18975,7 +18978,10 @@ static void settings_reconcile_shared_cpu_grant_attempt(NSUInteger attempt)
                 @"krw-unavailable", @{});
             return;
         }
-        NSDictionary *grant = CNDBackgroundCPUGrantAcquire(getpid());
+        NSDictionary *grant = nil;
+        @synchronized (settings_rc_lock()) {
+            grant = CNDBackgroundCPUGrantAcquire(getpid());
+        }
         NSMutableDictionary *eventDetail = [grant mutableCopy];
         BOOL armed = [grant[@"result"] isEqualToString:@"grant-armed"] &&
             [grant[@"remoteCallCleaned"] boolValue] &&
@@ -18988,7 +18994,10 @@ static void settings_reconcile_shared_cpu_grant_attempt(NSUInteger attempt)
             g_sbl_shared_cpu_grant = grant;
         }
         if (!armed && g_sbl_shared_cpu_grant) {
-            NSDictionary *cleanup = CNDBackgroundCPUGrantRelease(grant);
+            NSDictionary *cleanup = nil;
+            @synchronized (settings_rc_lock()) {
+                cleanup = CNDBackgroundCPUGrantRelease(grant);
+            }
             eventDetail[@"failedAcquisitionCleanup"] = cleanup;
             if ([cleanup[@"associationCleared"] boolValue] &&
                 [cleanup[@"assertionInvalidAfterCleanup"] boolValue]) {

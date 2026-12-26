@@ -93,9 +93,16 @@ static BOOL CNDCPUOpenSpringBoard(
     NSMutableDictionary<NSString *, id> *result,
     pid_t expectedPID, uint64_t expectedProc)
 {
-    int init = init_remote_call(CND_CPU_SPRINGBOARD, false);
+    // Cylinder and other live tweaks own the legacy SpringBoard RemoteCall
+    // state. Reinitializing it here overwrites their exception ports and
+    // scratch state; destroying it afterward stops their live feed. Borrow
+    // that exact session when present and leave its lifetime to its owner.
+    BOOL borrowed = remote_call_has_local_state();
+    result[@"remoteCallBorrowed"] = @(borrowed);
+    int init = borrowed ? 0 : init_remote_call(CND_CPU_SPRINGBOARD, false);
     result[@"remoteCallInitResult"] = @(init);
-    result[@"remoteCallInitFailure"] = @(remote_call_last_init_failure());
+    result[@"remoteCallInitFailure"] = borrowed
+        ? @0 : @(remote_call_last_init_failure());
     if (init != 0) return NO;
     RemoteCallDebugSnapshot snapshot = {0};
     BOOL copied = remote_call_copy_debug_snapshot(&snapshot);
@@ -104,6 +111,9 @@ static BOOL CNDCPUOpenSpringBoard(
     result[@"remoteCallTargetTask"] = CNDCPUHex(snapshot.taskAddr);
     result[@"remoteCallLabBackend"] = @(snapshot.labBackend);
     result[@"remoteCallTransport"] = @"standard-krw-pac";
+    if (!copied || !snapshot.hasLocalState || !snapshot.success ||
+        snapshot.pid != expectedPID ||
+        snapshot.procAddr != expectedProc) return NO;
     uint64_t marker = do_remote_call_stable(
         2000, "getpid", 0, 0, 0, 0, 0, 0, 0, 0);
     result[@"remoteGetpid"] = @(marker);
@@ -153,6 +163,7 @@ NSDictionary<NSString *, id> *CNDBackgroundCPUGrantAcquire(pid_t cyanidePID)
     result[@"kernelSlide"] = CNDCPUHex(g_kernel_slide);
     result[@"t1sz"] = @(t1sz_boot);
     BOOL opened = NO;
+    BOOL borrowed = remote_call_has_local_state();
     uint64_t pool = 0, assertion = 0, errorSlot = 0, explanation = 0;
     uint64_t processInfo = 0, key = 0;
     BOOL acquired = NO, retained = NO;
@@ -332,10 +343,14 @@ NSDictionary<NSString *, id> *CNDBackgroundCPUGrantAcquire(pid_t cyanidePID)
                 @(r_autorelease_pool_pop(pool));
         }
     } @finally {
-        int destroy = remote_call_has_local_state()
+        int destroy = !borrowed && remote_call_has_local_state()
             ? destroy_remote_call() : 0;
         result[@"remoteCallDestroyResult"] = @(destroy);
-        result[@"remoteCallCleaned"] = @(destroy == 0);
+        result[@"remoteCallCleaned"] = borrowed
+            ? @(remote_call_has_local_state() &&
+                remote_call_current_success() &&
+                remote_call_current_pid() == springBoardPID)
+            : @(destroy == 0);
         pid_t livePID = 0;
         uint64_t liveProc = 0;
         result[@"springBoardIdentityStable"] =
@@ -373,6 +388,7 @@ NSDictionary<NSString *, id> *CNDBackgroundCPUGrantRelease(
     }
     result[@"springBoardIdentityStable"] = @YES;
     BOOL opened = NO;
+    BOOL borrowed = remote_call_has_local_state();
     uint64_t pool = 0, errorSlot = 0, retained = 0;
     @try {
         opened = CNDCPUOpenSpringBoard(result, livePID, liveProc);
@@ -442,10 +458,14 @@ NSDictionary<NSString *, id> *CNDBackgroundCPUGrantRelease(
                 @(r_autorelease_pool_pop(pool));
         }
     } @finally {
-        int destroy = remote_call_has_local_state()
+        int destroy = !borrowed && remote_call_has_local_state()
             ? destroy_remote_call() : 0;
         result[@"remoteCallDestroyResult"] = @(destroy);
-        result[@"remoteCallCleaned"] = @(destroy == 0);
+        result[@"remoteCallCleaned"] = borrowed
+            ? @(remote_call_has_local_state() &&
+                remote_call_current_success() &&
+                remote_call_current_pid() == livePID)
+            : @(destroy == 0);
         if (destroy != 0) result[@"cleanupResult"] =
             @"remotecall-teardown-failed";
     }

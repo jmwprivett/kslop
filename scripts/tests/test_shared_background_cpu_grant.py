@@ -46,6 +46,20 @@ class SharedBackgroundCPUGrantTests(unittest.TestCase):
         self.assertIn('settings_background_cpu_grant_is_active()', TABS)
         self.assertNotIn('ds_keepalive_is_running()', TABS)
 
+    def test_grant_preserves_an_existing_springboard_remote_call(self):
+        opener = GRANT.split("static BOOL CNDCPUOpenSpringBoard(", 1)[1].split(
+            "NSDictionary<NSString *, id> *CNDBackgroundCPUGrantAcquire", 1
+        )[0]
+        self.assertIn("BOOL borrowed = remote_call_has_local_state();", opener)
+        self.assertIn("borrowed ? 0 : init_remote_call", opener)
+        self.assertIn("snapshot.procAddr != expectedProc", opener)
+        self.assertEqual(GRANT.count("!borrowed && remote_call_has_local_state()"), 2)
+
+        owner = SETTINGS.split(
+            "static void settings_reconcile_shared_cpu_grant_attempt(", 1
+        )[1].split("static void settings_reconcile_shared_cpu_grant(void)", 1)[0]
+        self.assertEqual(owner.count("@synchronized (settings_rc_lock())"), 3)
+
     def test_update_handoff_lock_release_does_not_start_grant_work(self):
         release = SETTINGS.split(
             "static void settings_release_actions_lock(void)", 1
