@@ -31,6 +31,19 @@ class PhysicalCPUAssertionProbeTests(unittest.TestCase):
         self.assertIn("[product isEqualToString:@CND_CPU_PRODUCT]", scope)
         self.assertIn("[build isEqualToString:@CND_CPU_BUILD]", scope)
 
+    def test_unavailable_optional_kernel_sysctls_do_not_refuse_phone(self) -> None:
+        run = self.section("void CNDPhysicalCPUAssertionProbeRun(", "\n}")
+        classify = self.section(
+            "static void CNDCPUFinishObservation(",
+            "static void CNDCPUStartObserving(",
+        )
+        self.assertIn('CNDCPUSysctlString("kern.uuid")', run)
+        self.assertIn('CNDCPUSysctlString(\n                "kern.bootsessionuuid")', run)
+        self.assertNotIn('CNDCPUSysctlString("kern.uuid").length', run)
+        self.assertNotIn('CNDCPUSysctlString("kern.bootsessionuuid").length', run)
+        self.assertNotIn('[observation.report[@"kernelUUID"] length] > 0', classify)
+        self.assertNotIn('[observation.report[@"bootSessionUUID"] length] > 0', classify)
+
     def test_control_and_grant_are_distinct_same_process_experiments(self) -> None:
         run = self.section(
             "void CNDPhysicalCPUAssertionProbeRun(", "\n}",

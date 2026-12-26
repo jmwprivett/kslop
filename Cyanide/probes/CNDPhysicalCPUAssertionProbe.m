@@ -632,15 +632,12 @@ static void CNDCPUFinishObservation(CNDCPUObservation *observation)
                 getpid() &&
             [observation.report[@"bootSeconds"] longLongValue] ==
                 CNDCPUBootSeconds() &&
-            [observation.report[@"kernelUUID"] length] > 0 &&
-            [observation.report[@"kernelUUID"]
-                isEqualToString:CNDCPUSysctlString("kern.uuid")] &&
-            [observation.report[@"bootSessionUUID"] length] > 0 &&
+            [observation.report[@"productType"]
+                isEqualToString:CNDCPUSysctlString("hw.machine")] &&
+            [observation.report[@"productBuildVersion"]
+                isEqualToString:CNDCPUSysctlString("kern.osversion")] &&
             [observation.report[@"processNonce"]
-                isEqualToString:CNDCPUProcessNonce()] &&
-            [observation.report[@"bootSessionUUID"]
-                isEqualToString:CNDCPUSysctlString(
-                    "kern.bootsessionuuid")];
+                isEqualToString:CNDCPUProcessNonce()];
         BOOL audioOff = ![observation.report[@"audioEnabledAtStart"] boolValue] &&
             ![observation.report[@"audioRunningAtStart"] boolValue] &&
             ![observation.report[@"audioEnabledAtEnd"] boolValue] &&
@@ -668,11 +665,12 @@ static void CNDCPUFinishObservation(CNDCPUObservation *observation)
                 [control[@"cyanidePID"] intValue] == getpid() &&
                 [control[@"bootSeconds"] longLongValue] ==
                     CNDCPUBootSeconds() &&
+                [control[@"productType"]
+                    isEqualToString:CNDCPUSysctlString("hw.machine")] &&
+                [control[@"productBuildVersion"]
+                    isEqualToString:CNDCPUSysctlString("kern.osversion")] &&
                 [control[@"processNonce"]
-                    isEqualToString:CNDCPUProcessNonce()] &&
-                [control[@"bootSessionUUID"]
-                    isEqualToString:CNDCPUSysctlString(
-                        "kern.bootsessionuuid")];
+                    isEqualToString:CNDCPUProcessNonce()];
             NSDictionary *grant = observation.report[@"grantAcquisition"];
             BOOL grantExact = [grant[@"result"] isEqualToString:
                     @"grant-armed"] &&
@@ -842,8 +840,6 @@ void CNDPhysicalCPUAssertionProbeRun(
             observation.report[@"result"] = @"refused-unsupported-environment";
             observation.report[@"message"] = reason ?: @"Unsupported.";
         } else if (CNDCPUBootSeconds() <= 0 ||
-                   CNDCPUSysctlString("kern.uuid").length == 0 ||
-                   CNDCPUSysctlString("kern.bootsessionuuid").length == 0 ||
                    UIApplication.sharedApplication.applicationState !=
                        UIApplicationStateActive) {
             observation.report[@"result"] =
@@ -859,11 +855,12 @@ void CNDPhysicalCPUAssertionProbeRun(
                 [control[@"cyanidePID"] intValue] != getpid() ||
                 [control[@"bootSeconds"] longLongValue] !=
                     CNDCPUBootSeconds() ||
+                ![control[@"productType"]
+                    isEqualToString:CNDCPUSysctlString("hw.machine")] ||
+                ![control[@"productBuildVersion"]
+                    isEqualToString:CNDCPUSysctlString("kern.osversion")] ||
                 ![control[@"processNonce"]
-                    isEqualToString:CNDCPUProcessNonce()] ||
-                ![control[@"bootSessionUUID"]
-                    isEqualToString:CNDCPUSysctlString(
-                        "kern.bootsessionuuid")]) {
+                    isEqualToString:CNDCPUProcessNonce()]) {
                 observation.report[@"result"] =
                     @"refused-matching-control-required";
             }

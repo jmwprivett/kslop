@@ -6,6 +6,13 @@ Status: **Implemented and host build tested; physical result pending.** The
 probe has not established that RunningBoard accepts a CPU grant for Cyanide or
 that Cyanide remains runnable without silent audio.
 
+The first physical control attempt was refused before background observation:
+the phone reports empty `kern.uuid` and `kern.bootsessionuuid` strings. These
+optional diagnostics are retained in the report but no longer act as identity
+gates. The exact product/build, boot time, PID, and per-process nonce remain
+required. This refusal is not a result about background suspension or the CPU
+grant.
+
 ## Question and scope
 
 Can a bounded, SpringBoard-owned `RBSCPUAccessGrant` keep the existing Cyanide
@@ -52,8 +59,8 @@ Reports are written in Cyanide's Documents directory:
 - `CNDPhysicalCPUAssertionControl.json`
 - `CNDPhysicalCPUAssertionGrant.json`
 
-A positive result requires the same PID, process nonce, kernel UUID, and boot
-session in both runs, a recorded KRW generation for the armed run, audio off
+A positive result requires the same product/build, PID, boot time, and process
+nonce in both runs, a recorded KRW generation for the armed run, audio off
 throughout, a control with no pair of post-grace beats, at least one pair of
 post-grace beats in the armed window, a valid retained grant, stable
 SpringBoard identity, successful RemoteCall teardown, and explicit assertion
