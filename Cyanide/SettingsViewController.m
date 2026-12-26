@@ -72,6 +72,7 @@
 #import "probes/CNDPhysicalCalculatorPACProbe.h"
 #import "probes/CNDPhysicalSpringBoardPACProbe.h"
 #import "probes/CNDDiscordAudioModeProbe.h"
+#import "probes/CNDPhysicalCPUAssertionProbe.h"
 #import "probes/CNDPhysicalEntitlementAuditProbe.h"
 #import "probes/CNDPhysicalBluetoothIOUserEthernetBrokerProbe.h"
 #import "probes/CNDPhysicalBluetoothIOUserEthernetSelectorProbe.h"
@@ -20556,6 +20557,15 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
            @"key": kSettingsFixerUpper,
            @"title": @"Fixer Upper",
            @"subtitle": @"While SnowBoard and Icon Fixes are active, keeps Cyanide alive and, only while Cyanide is backgrounded, checks all eight exact Hail Mary, Clock, Calendar, Switcher, and App Library guards every hour without persisting reports. Unknown components are retried once and left untouched; each independently proven stock component is repaired without being blocked by a different route. It never starts KRW or resprings on its own." },
+        @{ @"kind": @"button",
+           @"title": @"1. CPU Grant Control",
+           @"subtitle": @"Physical iPhone17,2 / 23A341 only. Turn off Automatic Repair, Fixer Upper, and any other silent-audio feature. Start, go Home for at least 70 seconds, then reopen Cyanide. Records the ordinary no-audio background timer behavior.",
+           @"action": @"sbl-cpu-grant-control" },
+        @{ @"kind": @"button",
+           @"title": @"2. CPU Grant Test",
+           @"subtitle": @"After the control passes in this Cyanide process, start this test, go Home for at least 70 seconds, then reopen Cyanide. SpringBoard holds a 150-second CPU grant; Cyanide records background heartbeats and verifies grant cleanup.",
+           @"action": @"sbl-cpu-grant-armed",
+           @"tintColor": UIColor.systemOrangeColor },
         @{ @"kind": @"toggle",
            @"key": kSettingsSnowBoardRemixDebugThreeAppLimit,
            @"title": @"Debug: Apply 4 Named Apps",
@@ -22166,6 +22176,75 @@ static void settings_run_discord_audio_mode_action(
         } else {
             CNDDiscordAudioModeProbeApply(finished);
         }
+    });
+}
+
+static void settings_run_physical_cpu_assertion_probe_action(
+    CNDPhysicalCPUAssertionProbeMode mode)
+{
+    dispatch_async(dispatch_get_global_queue(
+        QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL armed = mode == CNDPhysicalCPUAssertionProbeModeGrant;
+        if (!settings_try_claim_actions_lock(
+                armed ? "physical Cyanide CPU grant probe"
+                      : "physical Cyanide CPU control",
+                "[CPU_GRANT] Another action is already running.")) {
+            settings_post_actions_complete_async(NO,
+                @"CPU grant test blocked by another action.");
+            return;
+        }
+        log_session_begin();
+        log_user("[CPU_GRANT] Starting physical %s. Turn off silent audio, "
+                 "go Home for at least 70 seconds, then return to Cyanide. "
+                 "A SpringBoard-owned grant is time-limited to 150 seconds.\n",
+                 armed ? "CPU assertion test" : "no-grant control");
+        NSString *supportReason = nil;
+        if (!CNDPhysicalCPUAssertionProbeIsSupported(&supportReason)) {
+            log_user("[CPU_GRANT] Unsupported target: %s\n",
+                supportReason.UTF8String ?: "unknown");
+            log_session_end();
+            settings_release_actions_lock();
+            settings_post_actions_complete_async(NO,
+                supportReason ?: @"Physical CPU grant target mismatch.");
+            return;
+        }
+        if (armed && !settings_ensure_krw_for_probe()) {
+            log_user("[CPU_GRANT] Shared KRW preparation failed.\n");
+            log_session_end();
+            settings_release_actions_lock();
+            settings_post_actions_complete_async(NO,
+                @"CPU grant test requires validated KRW.");
+            return;
+        }
+        CNDPhysicalCPUAssertionProbeRun(mode,
+            ^(NSDictionary<NSString *, id> *report) {
+                NSString *result = [report[@"result"]
+                    isKindOfClass:NSString.class]
+                    ? report[@"result"] : @"unknown-result";
+                log_user("[CPU_GRANT] result=%s mode=%s pid=%lld "
+                         "elapsed=%.1f beat-pairs=%lld audio=%s "
+                         "report=%s\n",
+                    result.UTF8String,
+                    armed ? "grant" : "control",
+                    [report[@"cyanidePID"] longLongValue],
+                    [report[@"backgroundElapsedSeconds"] doubleValue],
+                    [report[@"qualifyingBeatPairs"] longLongValue],
+                    [report[@"audioObservedDuringWindow"] boolValue]
+                        ? "yes" : "no",
+                    [report[@"reportPath"] UTF8String] ?: "unavailable");
+                log_session_end();
+                settings_release_actions_lock();
+                settings_notify_remote_call_state_changed();
+                BOOL success = armed
+                    ? [result isEqualToString:
+                        @"physical-cyanide-cpu-grant-background-runtime-proved"]
+                    : [result isEqualToString:
+                        @"physical-cyanide-background-control-no-late-heartbeat"];
+                settings_post_actions_complete_async(success,
+                    [NSString stringWithFormat:
+                        @"CPU %@: %@.",
+                        armed ? @"grant test" : @"control", result]);
+            });
     });
 }
 
@@ -28319,6 +28398,14 @@ void cyanide_present_contact(UIViewController *host)
                     return [CNDSnowBoardRemix
                         applyIconFixesIndependently];
                 });
+            }];
+        } else if ([action isEqualToString:@"sbl-cpu-grant-control"] ||
+                   [action isEqualToString:@"sbl-cpu-grant-armed"]) {
+            BOOL armed = [action isEqualToString:@"sbl-cpu-grant-armed"];
+            [self presentActivityLogWithCompletion:^{
+                settings_run_physical_cpu_assertion_probe_action(
+                    armed ? CNDPhysicalCPUAssertionProbeModeGrant
+                          : CNDPhysicalCPUAssertionProbeModeControl);
             }];
         } else if ([action isEqualToString:@"sbl-update-repair"]) {
             [self presentActivityLogWithCompletion:^{
