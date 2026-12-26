@@ -107,7 +107,6 @@ NSNotificationName const CNDBackgroundCPUGrantStateDidChangeNotification =
 
 static volatile int32_t g_shared_cpu_grant_requested;
 static volatile int32_t g_shared_cpu_grant_active;
-static volatile int32_t g_shared_cpu_grant_manager_owns_action;
 
 BOOL settings_background_cpu_grant_is_requested(void)
 {
@@ -1682,7 +1681,6 @@ static void settings_start_themer_live_loop(void);
 static void settings_schedule_themer_repair_burst(const char *reason);
 static void settings_schedule_themer_quiet_repair_burst(const char *reason);
 static void settings_notify_remote_call_state_changed(void);
-static void settings_reconcile_shared_cpu_grant(void);
 static void settings_notify_remote_call_state_changed_preserving_applied(BOOL preserveApplied);
 static void settings_request_all_live_loops_stop(const char *reason);
 
@@ -2738,9 +2736,6 @@ static void settings_release_actions_lock(void)
 {
     __sync_lock_release(&g_settings_actions_running);
     settings_publish_krw_lifecycle_observation(NO);
-    if (!__sync_fetch_and_add(&g_shared_cpu_grant_manager_owns_action, 0)) {
-        settings_reconcile_shared_cpu_grant();
-    }
 }
 
 bool settings_begin_external_krw_action(const char *owner)
@@ -18942,7 +18937,6 @@ static void settings_reconcile_shared_cpu_grant_attempt(NSUInteger attempt)
         }
         return;
     }
-    __sync_lock_test_and_set(&g_shared_cpu_grant_manager_owns_action, 1);
     @try {
         if (g_sbl_shared_cpu_grant) {
             BOOL krwReady = settings_ensure_existing_krw_for_probe();
@@ -19012,7 +19006,6 @@ static void settings_reconcile_shared_cpu_grant_attempt(NSUInteger attempt)
             armed ? @"acquired" : @"acquisition-failed", eventDetail);
     } @finally {
         settings_release_actions_lock();
-        __sync_lock_release(&g_shared_cpu_grant_manager_owns_action);
     }
 }
 

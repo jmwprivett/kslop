@@ -46,6 +46,12 @@ class SharedBackgroundCPUGrantTests(unittest.TestCase):
         self.assertIn('settings_background_cpu_grant_is_active()', TABS)
         self.assertNotIn('ds_keepalive_is_running()', TABS)
 
+    def test_update_handoff_lock_release_does_not_start_grant_work(self):
+        release = SETTINGS.split(
+            "static void settings_release_actions_lock(void)", 1
+        )[1].split("\n}", 1)[0]
+        self.assertNotIn("settings_reconcile_shared_cpu_grant", release)
+
 
 if __name__ == '__main__':
     unittest.main()
