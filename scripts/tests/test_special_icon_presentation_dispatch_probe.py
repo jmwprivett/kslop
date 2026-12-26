@@ -200,8 +200,8 @@ class SpecialIconPresentationDispatchProbeTests(unittest.TestCase):
             self.source,
         )
 
-    def test_settings_retains_old_controls_and_exposes_switcher_probe(self):
-        self.assertIn("case RootSectionProbes:         return 19;", self.settings)
+    def test_settings_retains_old_controls_and_hides_switcher_probe(self):
+        self.assertIn("case RootSectionProbes:         return 0;", self.settings)
         self.assertIn(
             "settings_root_probe_underlying_row(indexPath.row)", self.settings
         )

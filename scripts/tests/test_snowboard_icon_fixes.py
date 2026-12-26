@@ -271,7 +271,6 @@ class SnowBoardIconFixesTests(unittest.TestCase):
         self.assertIn("app-library-attempted=%s", independent)
         self.assertIn('@"allComponentsAttempted"', independent)
         self.assertIn('@"respringRecommended"] = @NO', independent)
-        self.assertIn("A failure does not skip later components", rows)
 
     def test_fixer_upper_audits_every_guard_transiently_and_repairs_only_stock(self) -> None:
         self.assertIn(
@@ -438,21 +437,17 @@ class SnowBoardIconFixesTests(unittest.TestCase):
             '![state isEqual:@"redirected"])', self.special
         )
 
-    def test_settings_renames_toggle_and_keeps_curated_probe_list(self) -> None:
+    def test_settings_renames_toggle_and_keeps_probes_section_empty(self) -> None:
         self.assertIn('@"title": @"Icon Fixes"', self.settings)
         self.assertNotIn('@"title": @"Transparent Icon Presentation"',
                          self.settings)
-        self.assertIn(
-            "Hail Mary transparency, Clock, Calendar, Switcher, and App "
-            "Library miniature shared-cache fixes",
-            self.settings,
-        )
         self.assertIn(
             "blanket-restore App Library miniatures, Switcher, Calendar, "
             "Clock, and Hail Mary transparency",
             self.settings,
         )
-        self.assertIn("case RootSectionProbes:         return 19;", self.settings)
+        self.assertIn("case RootSectionProbes:         return 0;", self.settings)
+        self.assertIn('case RootSectionProbes:         return @"Probes";', self.settings)
         for row in (17, 18, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37):
             self.assertRegex(self.settings, rf"\b{row}\b")
         self.assertIn("settings_root_probe_underlying_row", self.settings)

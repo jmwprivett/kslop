@@ -18613,15 +18613,9 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
 };
 
 typedef NS_ENUM(NSInteger, RootSection) {
-    // The Settings root is intentionally limited to actions, the physical
-    // probe rows, and app information. Tweak configuration is opened from
-    // Installer package details, so the old duplicate bundle index is no
-    // longer shown here.
+    // The Settings root shows actions, an empty Probes section, and app
+    // information. Tweak configuration opens from Installer package details.
     RootSectionActions = 0,
-    // The two IOUserEthernet probes and the Hail Mary .34 experiments live
-    // here rather than in Quick Actions. The special-icon-class controls are
-    // operator-visible; the older Hail Mary diagnostics stay retained but
-    // unexposed behind launch flags.
     RootSectionProbes,
     RootSectionAbout,
     RootSectionWarning,
@@ -20747,10 +20741,10 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         @{ @"kind": @"toggle",
            @"key": kSettingsSnowBoardRemixInstallConsumerMappings,
            @"title": @"Icon Fixes",
-           @"subtitle": @"When enabled, base Apply runs the per-boot Hail Mary transparency, Clock, Calendar, Switcher, and App Library miniature shared-cache fixes. No consumer injection, call, migration, or Home visibility precondition is used." },
+           @"subtitle": @"Apply transparency, Clock, Calendar, Switcher, and App Library icon fixes with the theme." },
         @{ @"kind": @"button",
            @"title": @"Manual Icon Fix",
-           @"subtitle": @"Independently attempts Hail Mary transparency, Clock, Calendar, Switcher, and App Library miniature fixes without applying a theme. A failure does not skip later components. It does not contact or restart a consumer; the next normal SpringBoard restart adopts them.",
+           @"subtitle": @"Apply icon fixes without reapplying the theme. Changes appear after a SpringBoard restart.",
            @"action": @"sbl-manual-icon-fix",
            @"tintColor": UIColor.systemGreenColor },
         @{ @"kind": @"button",
@@ -21510,7 +21504,7 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
     }
     switch ((RootSection)section) {
         case RootSectionActions:        return 6;
-        case RootSectionProbes:         return 19;
+        case RootSectionProbes:         return 0;
         case RootSectionAbout:          return 6;
         case RootSectionWarning:        return 0;
         case RootSectionCount:          return 0;
@@ -22231,7 +22225,10 @@ static NSInteger settings_root_probe_underlying_row(NSInteger rootRow)
 // though the run has ended and the report is on disk.
 - (void)reloadProbeRows
 {
-    if (!self.isViewLoaded || self.detailMode) return;
+    if (!self.isViewLoaded || self.detailMode ||
+        [self tableView:self.tableView
+            numberOfRowsInSection:RootSectionProbes] == 0)
+        return;
     [self.tableView reloadSections:
         [NSIndexSet indexSetWithIndex:RootSectionProbes]
         withRowAnimation:UITableViewRowAnimationNone];

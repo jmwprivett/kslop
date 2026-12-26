@@ -338,13 +338,11 @@ class PhysicalKCall1ProbeTests(unittest.TestCase):
         settings = SETTINGS.read_text()
         # Its own root section: the Quick Actions row count is a deliberate
         # pin that keeps the Hail Mary / icon-redirect diagnostics retained
-        # but unexposed, so the probe row must not widen that section. The
-        # section's own fourth row is the read-only .34 page-wire probe.
-        self.assertRegex(settings, r"case RootSectionProbes:\s+return 19;")
+        # but unexposed. The Probes section is present with zero rows.
+        self.assertRegex(settings, r"case RootSectionProbes:\s+return 0;")
         self.assertRegex(settings, r'case RootSectionProbes:\s+return @"Probes";')
         self.assertIn("case RootSectionActions:        return 6;", settings)
-        # Gated on the probe's own support check and routed through the
-        # confirm alert + inline activity log, like the other probe rows.
+        # The retained handler is gated on the probe's own support check.
         self.assertIn("CNDPhysicalKCall1ProbeIsSupported(&reason)", settings)
         self.assertIn("CNDPhysicalKCall1ProbeIsRunning()", settings)
         self.assertIn("CNDPhysicalKCall1ProbeRun(", settings)

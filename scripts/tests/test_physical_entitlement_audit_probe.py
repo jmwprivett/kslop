@@ -311,12 +311,10 @@ class EntitlementAuditProbeTests(unittest.TestCase):
         self.assertIn("CNDPhysicalEntitlementAuditProbeRun", source)
         self.assertIn('"probes/CNDPhysicalEntitlementAuditProbe.h"', source)
 
-    def test_settings_exposes_the_audit_row_in_the_probes_section(self) -> None:
+    def test_settings_keeps_audit_handler_with_empty_probes_section(self) -> None:
         settings = SETTINGS.read_text()
-        # Row three of the same dedicated section; the fourth row is the
-        # read-only Hail Mary .34 page-wire probe. Quick Actions stays pinned
-        # so the retained-but-unexposed diagnostics cannot ride along.
-        self.assertRegex(settings, r"case RootSectionProbes:\s+return 19;")
+        # Keep the Probes section empty and Quick Actions pinned.
+        self.assertRegex(settings, r"case RootSectionProbes:\s+return 0;")
         self.assertIn("case RootSectionActions:        return 6;", settings)
         self.assertIn("CNDPhysicalEntitlementAuditProbeIsSupported(&reason)",
                       settings)

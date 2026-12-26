@@ -227,11 +227,10 @@ class HailMaryPageWireTests(unittest.TestCase):
         # The diagnostics stay hidden: the root action row count is pinned.
         self.assertIn("case RootSectionActions:        return 6;", settings)
 
-    def test_probes_section_exposes_a_wire_button(self):
+    def test_probes_section_keeps_wire_handler_hidden(self):
         settings = SETTINGS.read_text()
-        # Fourth row of the dedicated Probes section; Quick Actions keeps its
-        # pinned six rows, so no retained diagnostic is exposed by this.
-        self.assertRegex(settings, r"case RootSectionProbes:\s+return 19;")
+        # Keep the section and its handler, but expose no probe rows.
+        self.assertRegex(settings, r"case RootSectionProbes:\s+return 0;")
         self.assertIn("case RootSectionActions:        return 6;", settings)
         self.assertIn('@"Run Hail Mary .34 Page Wire"', settings)
         self.assertIn('@"Hail Mary .34 Wire Running…"', settings)
