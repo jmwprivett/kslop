@@ -18848,7 +18848,7 @@ static void settings_schedule_snowboard_fixer_upper_audit(NSString *reason)
     if (!__sync_bool_compare_and_swap(
             &g_sbl_fixer_upper_audit_queued_or_running, 0, 1)) return;
 
-    NSString *reasonCopy = [reason copy] ?: @"one-minute timer";
+    NSString *reasonCopy = [reason copy] ?: @"hourly timer";
     dispatch_async(settings_snowboard_automatic_repair_queue(), ^{
         @autoreleasepool {
             BOOL actionClaimed = NO;
@@ -19368,8 +19368,8 @@ void settings_reconcile_snowboard_automatic_repair_lifetime(void)
             dispatch_source_set_timer(
                 g_sbl_fixer_upper_timer,
                 dispatch_time(DISPATCH_TIME_NOW,
-                              60LL * NSEC_PER_SEC),
-                60ULL * NSEC_PER_SEC,
+                              60LL * 60LL * NSEC_PER_SEC),
+                60ULL * 60ULL * NSEC_PER_SEC,
                 5ULL * NSEC_PER_SEC);
             dispatch_source_t timer = g_sbl_fixer_upper_timer;
             dispatch_source_set_event_handler(timer, ^{
@@ -19377,7 +19377,7 @@ void settings_reconcile_snowboard_automatic_repair_lifetime(void)
                 settings_reconcile_snowboard_automatic_repair_lifetime();
                 if (timer != g_sbl_fixer_upper_timer) return;
                 settings_schedule_snowboard_fixer_upper_audit(
-                    @"one-minute timer");
+                    @"hourly timer");
             });
             dispatch_resume(g_sbl_fixer_upper_timer);
         }
@@ -20555,7 +20555,7 @@ static _CyanideMailDelegate *_cyanide_mail_delegate(void) {
         @{ @"kind": @"toggle",
            @"key": kSettingsFixerUpper,
            @"title": @"Fixer Upper",
-           @"subtitle": @"While SnowBoard and Icon Fixes are active, keeps Cyanide alive and, only while Cyanide is backgrounded, checks all eight exact Hail Mary, Clock, Calendar, Switcher, and App Library guards each minute without persisting reports. Unknown components are retried once and left untouched; each independently proven stock component is repaired without being blocked by a different route. It never starts KRW or resprings on its own." },
+           @"subtitle": @"While SnowBoard and Icon Fixes are active, keeps Cyanide alive and, only while Cyanide is backgrounded, checks all eight exact Hail Mary, Clock, Calendar, Switcher, and App Library guards every hour without persisting reports. Unknown components are retried once and left untouched; each independently proven stock component is repaired without being blocked by a different route. It never starts KRW or resprings on its own." },
         @{ @"kind": @"toggle",
            @"key": kSettingsSnowBoardRemixDebugThreeAppLimit,
            @"title": @"Debug: Apply 4 Named Apps",

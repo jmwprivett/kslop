@@ -161,17 +161,17 @@ class KeepAliveAutomaticRepairTests(unittest.TestCase):
         ):
             self.assertNotIn(f'notify_register_dispatch("{channel}"', self.settings)
 
-    def test_fixer_upper_has_independent_one_minute_read_only_worker(self) -> None:
+    def test_fixer_upper_has_independent_hourly_read_only_worker(self) -> None:
         active = body(self.settings, "static BOOL settings_snowboard_fixer_upper_is_active(")
         self.assertIn("boolForKey:kSettingsFixerUpper", active)
         self.assertIn("kSettingsSnowBoardRemixInstallConsumerMappings", active)
         self.assertIn("CNDTransientAppliedStateSnowBoardRemix", active)
 
         lifetime = body(self.settings, "void settings_reconcile_snowboard_automatic_repair_lifetime(")
-        self.assertIn("60LL * NSEC_PER_SEC", lifetime)
-        self.assertIn("60ULL * NSEC_PER_SEC", lifetime)
+        self.assertIn("60LL * 60LL * NSEC_PER_SEC", lifetime)
+        self.assertIn("60ULL * 60ULL * NSEC_PER_SEC", lifetime)
         self.assertIn("5ULL * NSEC_PER_SEC", lifetime)
-        self.assertIn('@"one-minute timer"', lifetime)
+        self.assertIn('@"hourly timer"', lifetime)
 
         worker = body(self.settings, "static void settings_schedule_snowboard_fixer_upper_audit(")
         self.assertGreaterEqual(worker.count("settings_app_state_is_foreground()"), 3)

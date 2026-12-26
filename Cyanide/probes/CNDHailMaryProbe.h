@@ -26,7 +26,7 @@ void CNDHailMaryProbeRunWithMode(
 
 /// Runs the same read-only proof without writing its final diagnostic report.
 /// This is intended for bounded background health observations that must not
-/// turn a one-minute memory read into recurring filesystem traffic. The proof
+/// turn an hourly memory read into recurring filesystem traffic. The proof
 /// and all fail-closed identity/translation checks are otherwise identical.
 void CNDHailMaryProbeRunTransientWithMode(
     CNDHailMaryProofMode mode,

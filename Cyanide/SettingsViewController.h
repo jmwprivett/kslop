@@ -15,7 +15,7 @@ extern NSString * const kSettingsRunPatchSandboxExt;
 /// Repair. Enabling it also owns the background audio lifetime.
 extern NSString * const kSettingsKeepAlive;
 /// SnowBoard shared-cache health monitor. Uses Automatic Repair's audio owner
-/// when needed but has an independent one-minute read-only audit worker.
+/// when needed but has an independent hourly read-only audit worker.
 extern NSString * const kSettingsFixerUpper;
 
 extern NSString * const kSettingsSBCEnabled;

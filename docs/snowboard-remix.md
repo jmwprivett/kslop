@@ -32,7 +32,7 @@ restart adopts any newly written presentation redirects.
 SnowBoard's durable applied-state marker, and **Icon Fixes** are all active, it
 shares the silent-audio lifetime and, only while Cyanide is backgrounded,
 performs non-persistent read-only proofs of all eight exact dispatch guards
-every minute: Hail Mary, Clock, the three Calendar entries, the two Switcher
+every hour: Hail Mary, Clock, the three Calendar entries, the two Switcher
 entries, and App Library Miniatures. Eight redirected guards are a no-op. One
 or more exact stock guards, including an exact original/redirected mix within
 a multi-entry route, authorize repair of only their independently proven
@@ -45,7 +45,7 @@ tickets for automatic repair; the combined ticket remains available to the
 explicit full transaction. The monitor never starts
 or recovers KRW, never writes a recurring audit report, and never resprings
 automatically. A SpringBoard restart can request the same coalesced audit
-without replacing the one-minute fallback; completed queue actions do not.
+without replacing the hourly fallback; completed queue actions do not.
 
 Both background features consume only a validated KRW session established by a
 user-owned action; background work never starts a fresh exploit acquisition.

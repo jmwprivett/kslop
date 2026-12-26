@@ -183,7 +183,7 @@ requires true; Restore requires false.
 
 Manual Icon Fix runs this verification after its independently guarded
 components complete. Fixer Upper runs the same live verification after its
-one-minute exact-guard audit whenever the App Library dispatch is redirected.
+hourly exact-guard audit whenever the App Library dispatch is redirected.
 An already-matching controller produces no configuration call. A stale
 controller is configured and re-read immediately; a failed or mismatched
 result remains repairable and is retried through the same targeted component
